@@ -7,9 +7,9 @@ const GameOnline = (() => {
   // =========================================================================
   const ONLINE_CONFIG = {
     // Google Analytics 4 の測定 ID（例: 'G-XXXXXXXXXX'）
-    GA4_MEASUREMENT_ID: '',
+    GA4_MEASUREMENT_ID: 'G-2J4BFZKNMB',
     // Google Apps Script（ウェブアプリ）の公開 URL（例: 'https://script.google.com/macros/s/xxxx/exec'）
-    RANKING_API_URL: '',
+    RANKING_API_URL: 'https://script.google.com/macros/s/AKfycbxTzAt7oHSt3a-JTNpJuUpNUpNx7VkDkWcXIyjK4OqzfXuBnol1FBH3OG88Je3RxJYG/exec',
     // 公開URL（Xシェア文言などに使用）
     GAME_URL: 'https://mor826.github.io/taisei_ringi/'
   };
