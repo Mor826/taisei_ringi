@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="1000年モノの律令制OS（Kernel 701）上の特権アプリ「江戸幕府」を、現代脳の大老として1840〜1870年の30年間で近代国家OSへ移行させる幕末官僚組織シミュレーションゲーム。" />
+  <meta property="og:title" content="大政稟議 1840–1870 — 律令制OS延命シミュレーション" />
+  <meta property="og:description" content="現代の改革案が朱子学・国学・19世紀洋学の翻訳フィルターで曲解される『木のブランコ』幕末官僚SLG。ブラウザで即プレイ可能。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mor826.github.io/taisei_ringi/" />
+  <meta property="og:image" content="https://mor826.github.io/taisei_ringi/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="大政稟議 1840–1870 — 律令制OS延命シミュレーション" />
+  <meta name="twitter:image" content="https://mor826.github.io/taisei_ringi/og-image.png" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='10' fill='%23991b1b' stroke='%23fca5a5' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='bold' text-anchor='middle' fill='%23ffffff' font-family='serif'%3E%E7%A8%9F%3C/text%3E%3C/svg%3E" />
+  <title>大政稟議 1840–1870 — 律令制OS延命シミュレーション (Ver 2.2)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 上部ステータス＆時間バー -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-seal">稟</span>
+      <div>
+        <div class="brand-title">大政稟議 <span class="ver">1840–1870 v2.2</span></div>
+        <div class="brand-sub">現代脳の大老 × 律令制OS（19世紀の組織図）</div>
+      </div>
+    </div>
+
+    <div class="clock-box">
+      <div id="dateDisplay" class="date-display">1840年 1月</div>
+      <div id="openStateBadge" class="badge badge-info" style="padding:5px 8px;font-size:11px">🔒 鎖国</div>
+      <div class="speed-controls">
+        <button id="btnPause" class="btn-ctrl locked" title="電信・西洋時計を実装すると解放されます">🔒 ポーズ不可</button>
+        <button class="btn-ctrl spd active" data-speed="1">1x</button>
+        <button class="btn-ctrl spd" data-speed="2">2x</button>
+        <button class="btn-ctrl spd" data-speed="4">4x</button>
+        <button id="btnOpenCouncil" class="btn-ctrl" title="大評定を招集（時間停止して予算・人材確認）">🏛 評定</button>
+        <button id="btnOpenRanking" class="btn-ctrl" title="オンライン歴代大老番付を見る">🏆 番付</button>
+        <button id="btnOpenManual" class="btn-ctrl" title="30秒でわかる遊び方">📖 遊び方</button>
+        <button id="btnMute" class="btn-ctrl" title="効果音・BGM ON/OFF">🔊</button>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi" title="米本位制の米価（適正0.80〜1.30両）。高すぎると庶民爆発、安すぎると幕府減収！">
+        <span class="kpi-label">米価(両/石)</span>
+        <span id="kpiRiceVal" class="kpi-val">1.02両</span>
+      </div>
+      <div class="kpi" title="初期は公称・総石高のみ。複式簿記で実質GDP（純生産力）が開示されます">
+        <span id="kpiEconLabel" class="kpi-label">公称・総石高</span>
+        <span id="kpiEconVal" class="kpi-val">2,603万石</span>
+      </div>
+      <div class="kpi" title="複式簿記前は勘定奉行の報告値（強欲奉行は粉飾します！）">
+        <span id="kpiFinLabel" class="kpi-label">報告財政</span>
+        <span id="kpiFinVal" class="kpi-val">760両</span>
+      </div>
+      <div class="kpi" title="高いと攘夷派の過激行動を抑制します">
+        <span class="kpi-label">庶民支持</span>
+        <span id="kpiMoodVal" class="kpi-val">64</span>
+      </div>
+      <div class="kpi" title="南町奉行が報告する江戸市中の治安（事なかれ奉行は平穏と偽報告します！）">
+        <span class="kpi-label">江戸治安(報)</span>
+        <span id="kpiSecVal" class="kpi-val">78</span>
+      </div>
+      <div class="kpi" title="85以上＋江戸治安悪化＋庶民不満で『桜田門外の変』即ゲームオーバー！">
+        <span class="kpi-label">保守反発</span>
+        <span id="kpiBacklashVal" class="kpi-val">12</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン3ペイン -->
+  <main class="workspace">
+    <!-- 左ペイン：改革方針 / 通常施政＆米価・治安 / 組織新設 -->
+    <aside class="pane pane-left">
+      <div class="pane-tabs">
+        <button class="sub-tab active" data-left-tab="policies">📜 改革</button>
+        <button class="sub-tab" data-left-tab="admin">⚖ 施政・治安</button>
+        <button class="sub-tab" data-left-tab="bypasses">🏛 組織新設</button>
+      </div>
+      <div id="leftPolicies" class="pane-body"></div>
+      <div id="leftAdmin" class="pane-body hidden"></div>
+      <div id="leftBypasses" class="pane-body hidden"></div>
+    </aside>
+
+    <!-- 中央ペイン：組織図 / 勢力・外交・御庭番 / 予算 / 経済3段グラフ -->
+    <section class="pane pane-center">
+      <div class="center-tabs">
+        <button class="main-tab active" data-center-tab="org">🏛 組織図</button>
+        <button class="main-tab" data-center-tab="world">🗺 勢力・外交</button>
+        <button class="main-tab" data-center-tab="budget">💰 予算・歳入出</button>
+        <button class="main-tab" data-center-tab="graph">📈 経済・米価</button>
+        <div class="legend-inline">
+          <span class="dot" style="background:#d97706"></span>財
+          <span class="dot" style="background:#059669"></span>治
+          <span class="dot" style="background:#dc2626"></span>外
+          <span class="dot" style="background:#7c3aed"></span>藩
+          <span class="dot" style="background:#0284c7"></span>技
+          <span class="dot" style="background:#ea580c"></span>方針
+          <span class="dot" style="background:#ec4899"></span>請願
+        </div>
+      </div>
+
+      <!-- タブ1：組織図ビュー -->
+      <div id="viewOrg" class="center-view">
+        <div class="canvas-wrap">
+          <canvas id="orgCanvas"></canvas>
+        </div>
+        <!-- 選択中ポストの詳細・3案推薦人事・現場リカバリードック -->
+        <div id="nodeInspector" class="node-inspector"></div>
+      </div>
+
+      <!-- タブ2：勢力・外交・御庭番ビュー -->
+      <div id="viewWorld" class="center-view hidden scrollable">
+        <div id="worldContent" class="world-grid"></div>
+      </div>
+
+      <!-- タブ3：予算・歳入歳出ビュー -->
+      <div id="viewBudget" class="center-view hidden scrollable">
+        <div id="budgetContent" class="world-grid"></div>
+      </div>
+
+      <!-- タブ4：経済・米価3段グラフビュー -->
+      <div id="viewGraph" class="center-view hidden">
+        <div class="canvas-wrap full-graph">
+          <canvas id="graphCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右ペイン：城内掛け合い（SVGポートレート＆閻魔帳タグ）＆ 帳票ログ（重要度フィルタ） -->
+    <aside class="pane pane-right">
+      <div class="pane-header">
+        <div style="display:flex;gap:4px">
+          <button class="sub-tab active" data-right-tab="chatter" style="padding:3px 7px;font-size:11.5px">💬 掛け合い</button>
+          <button class="sub-tab" data-right-tab="inbox" style="padding:3px 7px;font-size:11.5px">📨 帳票ログ<span id="inboxUnreadBadge" class="unread-badge hidden">0</span></button>
+        </div>
+        <button id="btnOpenEnmaList" class="btn-mini">📓 閻魔帳</button>
+      </div>
+      <div id="inboxFilterBar" class="inbox-filter-bar hidden"></div>
+      <div id="chatterList" class="pane-body inbox-list"></div>
+      <div id="inboxList" class="pane-body inbox-list hidden"></div>
+    </aside>
+  </main>
+
+  <!-- 開始ブリーフィングオーバーレイ（案A：RitsuryoOS 起動ログ風） -->
+  <div id="startOverlay" class="modal-backdrop">
+    <div class="modal-card intro-card boot-card">
+      <div class="boot-terminal">
+        <div class="boot-line dim">[BOOT] RitsuryoOS (Kernel 701.Taiho-LTS) ... <span class="ok">OK</span></div>
+        <div class="boot-line dim">[INFO] Running privileged app: "EdoBakufu.app" (uptime: 237 years)</div>
+        <div class="boot-line warn">[WARN] Module "Diplomacy_API" not found. Routing all foreign traffic to "Nagasaki_Bugyo"...</div>
+        <div class="boot-line err">[ERR!] Incoming external connection detected from: UK, US, RU, FR (Opium War alert)</div>
+        <div class="boot-line sys">&gt; あなた（現代脳の大老）に、1840年〜1870年の30年間が託された。</div>
+        <div class="boot-line sys">&gt; 1000年モノの律令制OSをクラッシュさせず、近代国家OSへマイグレーションせよ。</div>
+      </div>
+      <ul class="intro-points">
+        <li><strong>木のブランコ決裁（施行 vs 握り潰し）</strong>：改革方針を流すと、出身と学派（朱子学・国学・19C洋学）の翻訳フィルターで曲解されます。完了時に<strong>「このまま施行するか、反発覚悟で握り潰すか」</strong>を決断せよ！</li>
+        <li><strong>3派閥の推薦人事＆閻魔帳</strong>：組織図をクリックし、空席はいつでも3案推薦で無料補充できます（現職の交代は3年ごとの<strong>定期大評定［初回1843年］</strong>で解禁）。怪しい役人に貼った<strong>閻魔帳タグ</strong>は組織図と掛け合いログへリアルタイム反映されます。</li>
+        <li><strong>桜田門外の変に注意</strong>：保守反発が臨界し、江戸市中の治安や庶民支持が崩れると暗殺され<strong>即ゲームオーバー＆架空バッドエンド歴史</strong>が生成されます。（※史実人物の年齢・登用時期は30年間へ凝縮するため一部脚色しています）</li>
+      </ul>
+      <div class="modal-actions" style="gap:10px;flex-wrap:wrap">
+        <button id="btnStartRanking" class="btn-secondary">🏆 歴代大老番付</button>
+        <button id="btnResumeGame" class="btn-secondary hidden">▶ アイアンマン続きから再開</button>
+        <button id="btnStartGame" class="btn-primary">大政開始（1840年1月・時計始動）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 木のブランコ（方針実装レポート＆究極二択）モーダル -->
+  <div id="blancoModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="blancoTitle">方針決裁レポート（木のブランコ）</h2>
+        <button id="btnCloseBlanco" class="btn-close" data-close="blancoModal">✕</button>
+      </div>
+      <div id="blancoBody" class="modal-body"></div>
+      <div id="blancoActions" class="modal-actions hidden" style="gap:10px;justify-content:space-between"></div>
+    </div>
+  </div>
+
+  <!-- 3派閥からの3案推薦人事モーダル -->
+  <div id="recommendModal" class="modal-backdrop hidden" style="z-index:120">
+    <div class="modal-card council-card" style="height:auto;max-height:86vh">
+      <div class="modal-head">
+        <h2 id="recommendTitle">👤 3派閥からの推薦人事</h2>
+        <button class="btn-close" data-close="recommendModal">✕</button>
+      </div>
+      <div id="recommendBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 閻魔帳・個別人材カルテモーダル -->
+  <div id="enmaModal" class="modal-backdrop hidden" style="z-index:120">
+    <div class="modal-card council-card">
+      <div class="modal-head">
+        <h2>📓 閻魔帳（人物プロファイリング＆付箋タグ）</h2>
+        <button class="btn-close" data-close="enmaModal">✕</button>
+      </div>
+      <div id="enmaBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 大評定モーダル（3年ごと自動＋任意招集：時間停止中） -->
+  <div id="councilModal" class="modal-backdrop hidden">
+    <div class="modal-card council-card">
+      <div class="modal-head">
+        <h2 id="councilTitle">🏛 大評定（幕閣会議）— 時間停止中</h2>
+        <span class="badge badge-ok">落ち着いて状況確認・人事・予算配分を行えます</span>
+      </div>
+      <div class="pane-tabs" style="padding:6px 14px">
+        <button class="sub-tab active" data-council-tab="briefing">📊 3年まとめ・決裁起案</button>
+        <button class="sub-tab" data-council-tab="personnel">👤 全ポスト人事・閻魔帳</button>
+        <button class="sub-tab" data-council-tab="chatter">💬 城内掛け合いログ</button>
+        <button class="sub-tab" data-council-tab="budget">💰 幕府予算配分</button>
+      </div>
+      <div id="councilBody" class="modal-body"></div>
+      <div class="modal-actions">
+        <button id="btnCloseCouncil" class="btn-primary">評定終了・執務に戻る ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 30秒でわかる簡易マニュアルモーダル -->
+  <div id="manualModal" class="modal-backdrop hidden" style="z-index:130">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>📖 30秒でわかる『大政稟議』の遊び方</h2>
+        <button class="btn-close" data-close="manualModal">✕</button>
+      </div>
+      <div class="modal-body" style="line-height:1.65;font-size:12.5px">
+        <div class="card" style="margin-bottom:8px">
+          <div class="card-title" style="color:#fde68a">① ゴール：1840年〜1870年の30年間を生き抜き、近代国家へ移行せよ</div>
+          <p class="card-desc">黒船来航（1853年）と列強の砲艦外交を凌ぎ、<strong>不平等条約改正（対等外交）</strong>を目指します。暗殺（桜田門外の変）・財政破綻（-350両）・外圧100%で即ゲームオーバーです。</p>
+        </div>
+        <div class="card" style="margin-bottom:8px">
+          <div class="card-title" style="color:#38bdf8">② 組織図＆3案推薦人事：詰まりと曲解を解消せよ</div>
+          <p class="card-desc">赤い「滞」バッジは書類パンクです。部署をクリックして<strong>下役増員・徹夜処理</strong>を行うか、左タブ「🏛 組織新設」で<strong>直轄バイパス（開成所・外国奉行など）</strong>を建てて老中のハンコリレーを迂回しましょう。人事異動は「3派閥からの推薦」から選びます（空席はいつでも無料補充、現職交代は3年ごとの定期大評定で解禁）。</p>
+        </div>
+        <div class="card" style="margin-bottom:8px">
+          <div class="card-title" style="color:#f59e0b">③ 木のブランコ決裁＆閻魔帳</div>
+          <p class="card-desc">「📜 改革」を発令すると稟議が下り、担当者の出身×学派フィルターで曲解されます。完了時は自動で時間が止まり、<strong>「このまま施行」か「怒りの握り潰し（反発+16）」</strong>を選べます。怪しい役人にはその場で<strong>閻魔帳タグ</strong>を貼ると組織図と掛け合いログに色付きで表示されます！</p>
+        </div>
+        <div class="card">
+          <div class="card-title" style="color:#f87171">④ 暗殺（桜田門外の変）と粉飾の罠</div>
+          <p class="card-desc">保守反発85以上＋江戸治安悪化＋庶民不満で暗殺されます。事なかれ町奉行は「江戸治安は平穏」と偽報告し、強欲勘定奉行は財政を粉飾するため、<strong>複式簿記の導入・江戸市中取締り・大評定での落首チェック</strong>が命綱になります。</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-primary" data-close="manualModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 緊急事案・歴史イベントポップアップ -->
+  <div id="popupModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="popupTitle">緊急事案</h2>
+      </div>
+      <div id="popupBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 終了後AAR（架空歴史＋表vs裏の対比年表＋スコア）モーダル -->
+  <div id="aarModal" class="modal-backdrop hidden">
+    <div class="modal-card council-card">
+      <div class="modal-head">
+        <h2>📜 事後検証（AAR）— 後世の歴史書 ＆ 表vs裏の答え合わせ年表</h2>
+      </div>
+      <div id="aarBody" class="modal-body"></div>
+      <div class="modal-actions" style="gap:10px;flex-wrap:wrap">
+        <button id="btnCopyAarX" class="btn-secondary" style="border-color:#38bdf8;color:#7dd3fc">🐦 X(140字)用をコピー</button>
+        <button id="btnCopyAar" class="btn-secondary">📋 スコア・偽歴史をコピー</button>
+        <button id="btnCopyAarFull" class="btn-secondary">📜 表vs裏年表も込みでコピー</button>
+        <button id="btnRestart" class="btn-primary">1840年からもう一度挑戦する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- オンライン歴代大老番付モーダル -->
+  <div id="rankingModal" class="modal-backdrop hidden" style="z-index:135">
+    <div class="modal-card council-card" style="max-width:780px">
+      <div class="modal-head">
+        <h2>🏆 歴代大老番付（オンラインランキング）</h2>
+        <button class="btn-close" data-close="rankingModal">✕</button>
+      </div>
+      <div id="rankingBody" class="modal-body"></div>
+      <div class="modal-actions" style="gap:10px">
+        <button id="btnRefreshRanking" class="btn-secondary">🔄 最新に更新</button>
+        <button class="btn-primary" data-close="rankingModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/portraits.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/online.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
