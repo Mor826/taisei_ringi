@@ -83,6 +83,9 @@ const GameSim = (() => {
       ezoSurveyed: false,
       shipBanLifted: false,
       treatyRevised: false,
+      railroadBuilt: false,
+      modernLawBuilt: false,
+      publicSchoolBuilt: false,
       miraclePolicies: [],         // 施行済みの「江戸ウルトラC（奇跡の和風ローカライズ）」実績リスト
       miracleCountAtOpen: -1,      // 開国時点での江戸ウルトラC達成数（2個以上で上様の御前問答が解禁！）
       ritsuryoV2RouteUnlocked: false, // 上様の御前問答で「古来の教えを信じる(A)」を選んだか（律令v2.0ルートON）
@@ -881,7 +884,7 @@ const GameSim = (() => {
       if (miracleShielded && !fixLabel && delta > 0) {
         fixLabel = '🛡 奇跡案に手が出せず歪み半減';
       }
-      if (fixLabel && (fixLabel.includes('奇跡') || fixLabel.includes('ウルトラC'))) {
+      if (fixLabel && (fixLabel.includes('奇跡') || fixLabel.includes('ウルトラC') || fixLabel.includes('律令v2.0'))) {
         run.miracleTriggered = true;
       }
       if (isClean && relay.distortAdjust < 0) {
@@ -1028,7 +1031,7 @@ const GameSim = (() => {
 
       // 江戸ウルトラC（奇跡の和風ローカライズ）が発動し、最終的にも「✅ 意図通り（success）」で着地した改革のみ実績として記録！
       const miracleStep = dec.grade === 'success' && Array.isArray(dec.steps)
-        ? dec.steps.find(st => st.fixLabel && (st.fixLabel.includes('奇跡') || st.fixLabel.includes('ウルトラC')))
+        ? dec.steps.find(st => st.fixLabel && (st.fixLabel.includes('奇跡') || st.fixLabel.includes('ウルトラC') || st.fixLabel.includes('律令v2.0')))
         : null;
       if (miracleStep) {
         if (!Array.isArray(state.miraclePolicies)) state.miraclePolicies = [];
@@ -1261,15 +1264,16 @@ const GameSim = (() => {
       }
       if (p.id === 'fr') {
         state.cooldowns[cdKey] = 8;
-        addMoney(120); state.militaryPower += 10;
+        addMoney(90); state.militaryPower += 10;
+        state.backlash = Math.min(100, state.backlash + 4);
         shiftWesternInfluence(0, 14);
         const uk = state.powers.find(x => x.id === 'uk');
         if (uk) uk.pressure = Math.min(98, uk.pressure + 14);
         const sat = state.domains.find(d => d.id === 'satsuma');
         if (sat) sat.hiddenArmy += 6;
-        addDualLog('フランス帝国より軍事顧問・借款120両を受け入れ。', '即座に+120両・軍事+10を得たが、英国が激怒（英圧力+14）し薩摩への武器支援を加速させた！');
+        addDualLog('フランス帝国より軍事顧問・借款90両を受け入れ。', '即座に+90両・軍事+10を得たが、保守反発+4・英国激怒（英圧力+14）し薩摩への武器支援を加速させた！');
         if (window.GameAudio) GameAudio.playBuild();
-        return { ok: true, msg: '💰 仏国借款+120両＆軍事+10！（代償：英国圧力+14・薩摩の密輸軍備+6）' };
+        return { ok: true, msg: '💰 仏国借款+90両＆軍事+10！（代償：保守反発+4・英圧力+14・薩摩の密輸軍備+6）' };
       }
       if (p.id === 'uk') {
         if (!canAfford(90)) return { ok: false, msg: '工作費不足（90両）' };
@@ -1319,7 +1323,7 @@ const GameSim = (() => {
     if (state.completedPolicies.modern_army !== 'success' && state.completedPolicies.modern_army !== 'half') missing.push('『洋式常備軍』実装');
     if (!state.patentUnlocked) missing.push('『近代特許法・国際法』実装');
     const uk = state.powers.find(p => p.id === 'uk');
-    if (uk && uk.perceptionIdx < 3) missing.push('英国から『文明国』認定');
+    if (uk && uk.perceptionIdx < 3) missing.push('英国から『文明国』認定（特許法・複式簿記・実戦力70+）');
     return missing;
   }
 
@@ -1576,7 +1580,7 @@ const GameSim = (() => {
       } else if (pid === 'prop_court_gift') {
         state.backlash = Math.max(0, state.backlash - 14); state.court.upper = Math.min(100, state.court.upper + 12); state.sonnoSpread = Math.max(0, state.sonnoSpread - 8);
       } else if (pid === 'prop_sankin_ease') {
-        spendMoney(30); state.domains.forEach(d => { d.loyalty = Math.min(100, d.loyalty + 10); }); state.backlash = Math.max(0, state.backlash - 6);
+        state.domains.forEach(d => { d.loyalty = Math.min(100, d.loyalty + 10); }); state.backlash = Math.max(0, state.backlash - 6);
       } else if (pid === 'prop_edo_sweep') {
         state.edoSecurity = Math.min(100, state.edoSecurity + 20); state.backlash = Math.max(0, state.backlash - 6);
       } else if (pid === 'prop_flood_work') {
@@ -2457,10 +2461,9 @@ const GameSim = (() => {
                   return `【丸投げ大成功！】有能な${off.name}（箱館奉行）が伊達家と巧みに協定を結び、ノーコストで蝦夷開拓と仙台藩の親幕化を達成した！`;
                 } else if (h.greed >= 7 && h.skill >= 7) {
                   addMoney(45);
-                  const ru = s.powers.find(p => p.id === 'ru');
-                  if (ru) ru.pressure = Math.max(5, ru.pressure - 10);
-                  if (sendai) sendai.loyalty = Math.min(100, sendai.loyalty + 6);
-                  return `【毒をもって毒を制す！】${off.name}（箱館奉行）が「北方の利権を露助に渡すか！」とロシア密漁船と場所請負商人から法外な関税を巻き上げた！（幕府+45両・露圧力-10・仙台親幕+6！）`;
+                  if (sat) { sat.hiddenCash = Math.max(0, sat.hiddenCash - 30); sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 6); }
+                  if (uk) uk.pressure = Math.max(5, uk.pressure - 6);
+                  return `【悪徳外交の凄腕！】${off.name}（${post}）が「俺のシノギに薩英が勝手に手を組むな！」と賠償仲介の利ざやを双方から巻き上げつつ密約を潰した！（幕府+45両・薩摩軍備-6・英圧力-6！）`;
                 } else if (h.greed >= 7) {
                   addMoney(40);
                   if (sendai) sendai.loyalty = Math.max(10, sendai.loyalty - 8);
@@ -2731,10 +2734,9 @@ const GameSim = (() => {
                   return `【国学曲解！】${off.name}（${post}）が薩摩の攘夷の勇戦を絶賛し、勝手に朝廷へ戦勝報告＆薩摩へ感状を送ってしまった！（朝廷+15・英圧力+15！）`;
                 } else if (h.greed >= 7 && h.skill >= 7) {
                   addMoney(45);
-                  const ru = s.powers.find(p => p.id === 'ru');
-                  if (ru) ru.pressure = Math.max(5, ru.pressure - 10);
-                  if (sendai) sendai.loyalty = Math.min(100, sendai.loyalty + 6);
-                  return `【毒をもって毒を制す！】${off.name}（箱館奉行）が「北方の利権を露助に渡すか！」とロシア密漁船と場所請負商人から法外な関税を巻き上げた！（幕府+45両・露圧力-10・仙台親幕+6！）`;
+                  if (sat) { sat.hiddenCash = Math.max(0, sat.hiddenCash - 30); sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 6); }
+                  if (uk) uk.pressure = Math.max(5, uk.pressure - 6);
+                  return `【悪徳外交の凄腕！】${off.name}（${post}）が「俺のシノギに薩英が勝手に手を組むな！」と賠償仲介の利ざやを双方から巻き上げつつ密約を潰した！（幕府+45両・薩摩軍備-6・英圧力-6！）`;
                 } else if (h.greed >= 7) {
                   spendMoney(60);
                   if (sat) sat.hiddenArmy += 10;
@@ -3404,14 +3406,14 @@ const GameSim = (() => {
     if (state.openState === 'sakoku' || state.openState === 'uraga_nl') {
       return { id: 'galapagos', badge: '奇蹟の鎖国', color: '#f59e0b', name: '極東ガラパゴス・鎖国延命幕府', summary: '1870年、黒船の荒波の中で奇跡的に鎖国を貫き通した。独立は保ったが、世界から取り残された謎の孤立帝国として語り継がれる。' };
     }
+    if (state.ritsuryoV2Adopted) {
+      return { id: 'ritsuryo_v2', badge: '隠し真エンド・律令v2.0', color: '#db2777', name: '新律令・徳川太政官帝国（RitsuryoOS v2.0）', summary: '1870年、徳川宗家は特権App「征夷大将軍」を自ら閉じて初代太政大臣へ就き、2代目以降は太政大臣を律令本来の「則闕の官」として原則空位に戻しつつ「永世貴族院議長」の座を確保。あなた（初代左大臣）が主導した冠位十二階v2.0と二官八省のもと、民政優越の庶民院と軍事・外交優越の冠位貴族院による二院制が成立した。廃藩置県では国司四等官が復活（守・介は中央出向、掾・目は地方採用）し、統一国軍も各軍団の指揮官層が旧藩出身者で固定化されるという絶妙な和風妥協のまま、701年製OSを自力で19世紀仕様へ刷新した世界唯一の千年法治帝国となった！' };
+    }
     if (state.boshinWon) {
       return { id: 'keio_empire', badge: '覇道・大逆転', color: '#a855f7', name: '慶応維新・徳川近代帝国（郡県制断行）', summary: '鳥羽・伏見の敗戦から戊辰戦争を奇跡の大逆転で制覇！ 薩長を改易し、小栗忠順が夢見た「徳川大君を元首とする中央集権・郡県制の近代帝国」を樹立した！' };
     }
     if (state.openState !== 'equal') {
       return { id: 'unequal_survive', badge: '不完全独立', color: '#d97706', name: '不平等条約下の延命幕府', summary: '1870年まで倒幕も植民地化も免れたが、治外法権と関税自主権を奪われたまま列強の顔色を窺う苦しい延命国家となった。' };
-    }
-    if (state.ritsuryoV2Adopted) {
-      return { id: 'ritsuryo_v2', badge: '隠し真エンド・律令v2.0', color: '#db2777', name: '新律令・徳川太政官帝国（RitsuryoOS v2.0）', summary: '1870年、徳川宗家は特権App「征夷大将軍」を自ら閉じて初代太政大臣へ就き、2代目以降は太政大臣を律令本来の「則闕の官」として原則空位に戻しつつ「永世貴族院議長」の座を確保。あなた（初代左大臣）が主導した冠位十二階v2.0と二官八省のもと、民政優越の庶民院と軍事・外交優越の冠位貴族院による二院制が成立した。廃藩置県では国司四等官が復活（守・介は中央出向、掾・目は地方採用）し、統一国軍も各軍団の指揮官層が旧藩出身者で固定化されるという絶妙な和風妥協のまま、701年製OSを自力で19世紀仕様へ刷新した世界唯一の千年法治帝国となった！' };
     }
     if (state.governanceMode === 'diet') {
       return { id: 'federal_diet', badge: '公議政体・真エンド', color: '#10b981', name: '日本連邦・大名議会立憲国家', summary: '1870年、不平等条約を完全撤廃！ 朝廷を「Imperial BIOS（象徴）」へ隔離しつつ、徳川宗家を筆頭議長・あなたを連邦宰相として諸藩が議会で合議する内戦なき「連邦立憲型の近代日本」へと軟着陸した。諸藩は連邦構成州として高い自治を保ちながら鉄道・電信で結ばれ、欧米列強からは「極東のスイス・連邦立憲の奇跡」と評された！' };
@@ -3540,6 +3542,7 @@ const GameSim = (() => {
     else if (hasR2) rank = '律令OSをv2.0へ昇華させた左大臣（チーフシステムアーキテクト）';
     else if (state.boshinWon) rank = '慶応維新を成し遂げし不敗の大老';
     else if (state.bloodlessSurrender) rank = '江戸を救い駿府へ隠棲した元大老';
+    else if (state.openState === 'sakoku' || state.openState === 'uraga_nl') rank = '極東ガラパゴスを守り抜きし鎖国大老';
     else if (state.openState === 'equal') {
       if (score >= 3000) rank = '近代国家OSを創りし伝説の大老';
       else if (score >= 2200) rank = '大政稟議の立役者（完全独立）';

@@ -183,8 +183,8 @@
         }
         return;
       }
-      if (e.code === 'Space' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') {
-        const anySubModal = ['manualModal', 'recommendModal', 'enmaModal'].some(id => $(id) && !$(id).classList.contains('hidden'));
+      if (e.code === 'Space' && !['TEXTAREA', 'INPUT', 'BUTTON', 'SELECT'].includes(e.target.tagName)) {
+        const anySubModal = ['rankingModal', 'manualModal', 'recommendModal', 'enmaModal'].some(id => $(id) && !$(id).classList.contains('hidden'));
         const s = GameSim.getState();
         if (!anySubModal && s && s.started && !s.ended && !s.councilActive && !s.pendingDecision && !s.activePopup) {
           e.preventDefault();
@@ -471,6 +471,9 @@
         btnHtml = `<button class="btn-action" disabled>🔒 浦賀開放/開国/蘭国債が必要</button>`;
       } else if (pol.id === 'ezo_survey' && !s.ezoThreatDetected) {
         btnHtml = `<button class="btn-action" disabled>🔒 北方の異常未検知（1845年〜／露圧力35%で解禁）</button>`;
+      } else if (pol.id === 'treaty_revision' && GameSim.checkTreatyRevisionRequirements().length > 0) {
+        const firstMiss = GameSim.checkTreatyRevisionRequirements()[0];
+        btnHtml = `<button class="btn-action" disabled>🔒 条件不足（${firstMiss}）</button>`;
       } else {
         const label = status ? `🔁 緊急再発令 (${pol.cost}両・反発+4)` : `📜 緊急上程 (${pol.cost}両・反発+4)`;
         btnHtml = `<button class="btn-action" data-act="issue" data-id="${pol.id}">${label}</button>`;
@@ -552,10 +555,10 @@
     const gosCheck = GameSim.canAdoptGovernance('gosanke');
     const dietCheck = GameSim.canAdoptGovernance('diet');
     const gosLabel = gosCheck.ok
-      ? `🏛 御三家を運営へ引き入れる (${s.gosankeBonusClaimed ? '反発-22 / 初回献金済' : '初回+180両 / 反発-22'})`
+      ? `🏛 御三家を運営へ引き入れる (${s.gosankeBonusClaimed ? '反発-6 / 初回献金済' : '初回+180両 / 反発-22'})`
       : `🔒 御三家合議（${gosCheck.reason}）`;
     const dietLabel = dietCheck.ok
-      ? `🗳 大名議会（公議政体）へ移行 (120両 / 反発-35・歪み+10)`
+      ? `🗳 大名議会（公議政体）へ移行 (120両 / ${s.dietBonusClaimed ? '反発-8' : '反発-35'}・歪み+10)`
       : `🔒 大名議会（${dietCheck.reason}）`;
 
     const govHtml = `
@@ -1566,6 +1569,8 @@
       const readyPols = s.councilPersonnelUnlocked ? GameData.POLICIES.filter(pol => {
         const pt = s.policyTech[pol.id];
         if (pol.id === 'ezo_survey' && !s.ezoThreatDetected) return false;
+        if (pol.id === 'lift_ship_ban' && s.openState === 'sakoku' && !s.dutchBondBought) return false;
+        if (pol.id === 'treaty_revision' && GameSim.checkTreatyRevisionRequirements().length > 0) return false;
         return pt && pt.phase === 'ready' && s.completedPolicies[pol.id] !== 'success' && !s.activePolicyRuns.some(r => r.policyId === pol.id);
       }) : [];
       const formalPolsHtml = readyPols.length > 0 ? `
@@ -1818,11 +1823,11 @@
       const topPolities = Object.entries(stats.polityCounts || {})
         .sort((a, b) => b[1] - a[1])
         .slice(0, 5)
-        .map(([k, v]) => `<span class="ranking-stat-pill">${escapeHtml(k)}: ${v}件</span>`)
+        .map(([k, v]) => `<span class="ranking-stat-pill">${escapeHtml(k)}: ${Number(v) || 0}件</span>`)
         .join('');
       statsHtml = `
         <div class="ranking-stats">
-          <span style="font-weight:700;color:#fde68a">📊 累計登録：${stats.totalPlays}件</span>
+          <span style="font-weight:700;color:#fde68a">📊 累計登録：${Number(stats.totalPlays) || 0}件</span>
           ${topPolities}
         </div>
       `;
@@ -1837,7 +1842,7 @@
       const pos = idx + 1;
       const medal = pos === 1 ? '🥇' : (pos === 2 ? '🥈' : (pos === 3 ? '🥉' : pos));
       const rankCls = pos <= 3 ? `rank-${pos}` : '';
-      const selfCls = row.clientId && row.clientId === myClientId ? 'ranking-self' : '';
+      const selfCls = (row.isSelf || (row.clientId && row.clientId === myClientId)) ? 'ranking-self' : '';
       return `
         <tr class="${selfCls}">
           <td class="rank-num ${rankCls}">${medal}</td>

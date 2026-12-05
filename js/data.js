@@ -1581,7 +1581,7 @@ const GameData = (() => {
     { id: 'prop_coastal',     nodeId: 'roju_dom',  name: '品川台場・海防砲台増強',   cost: 70,  tag: '海防・軍事', desc: '幕府軍事力 +16・列強圧力 -8' },
     { id: 'prop_diplomacy',   nodeId: 'nagasaki',  name: '諸外国への親善使節・情報収集', cost: 50, tag: '外交緩和',  desc: '全列強の圧力 -10・進行中の海外調査 +25%' },
     { id: 'prop_court_gift',  nodeId: 'roju_pol',  name: '朝廷献金・公武合体工作',   cost: 60,  tag: '朝廷・政治', desc: '保守反発 -14・朝廷支持 +12・尊王感染抑制' },
-    { id: 'prop_sankin_ease', nodeId: 'ometsuke',  name: '参勤交代の一時緩和（諸藩懐柔）', cost: 0, tag: '諸藩統制', desc: '全諸藩の親幕度 +10・保守反発 -6（金庫 -30両）' },
+    { id: 'prop_sankin_ease', nodeId: 'ometsuke',  name: '参勤交代の一時緩和（諸藩懐柔）', cost: 30, tag: '諸藩統制', desc: '全諸藩の親幕度 +10・保守反発 -6' },
     { id: 'prop_edo_sweep',   nodeId: 'machi',     name: '江戸市中・浪士一斉大捕物', cost: 45,  tag: '江戸治安',   desc: '江戸治安 +20・保守反発 -6（暗殺リスク大幅減！）' },
     { id: 'prop_flood_work',  nodeId: 'daikan',    name: '関東治水・新田開発事業',   cost: 65,  tag: '天領・農村', desc: '実質生産力 +110・庶民支持 +10・滞留軽減' },
     { id: 'prop_academy',     nodeId: 'wakadoshi', name: '蘭書翻訳＆開成所特別予算', cost: 55,  tag: '技術・調査', desc: '技術水準 +6・進行中の調査＆実験 +30%' },

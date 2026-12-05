@@ -109,7 +109,7 @@ const GameOnline = (() => {
     }
     const base = ONLINE_CONFIG.RANKING_API_URL.trim();
     const sep = base.includes('?') ? '&' : '?';
-    const url = `${base}${sep}action=list&limit=${encodeURIComponent(limit)}&_t=${Date.now()}`;
+    const url = `${base}${sep}action=list&limit=${encodeURIComponent(limit)}&cid=${encodeURIComponent(getClientId())}&_t=${Date.now()}`;
     try {
       const res = await fetchWithTimeout(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -143,12 +143,12 @@ const GameOnline = (() => {
     const body = {
       action: 'submit',
       name: cleanName,
-      score: Math.max(0, Math.min(6000, Math.round(Number(payload.score) || 0))),
-      rank: String(payload.rank || '').slice(0, 32),
-      polity: String(payload.polity || '').slice(0, 32),
+      score: Math.max(0, Math.min(7000, Math.round(Number(payload.score) || 0))),
+      rank: String(payload.rank || '').slice(0, 48),
+      polity: String(payload.polity || '').slice(0, 48),
       year: Math.max(1840, Math.min(1870, Math.round(Number(payload.year) || 1840))),
       survived: !!payload.survived,
-      villain: String(payload.villain || '').slice(0, 32),
+      villain: String(payload.villain || '').slice(0, 48),
       clientId: getClientId()
     };
 
