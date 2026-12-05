@@ -815,8 +815,8 @@ const GameData = (() => {
     const cp = CLEAN_PHRASES[policy.id] || { clean: policy.name, voc: policy.halfName, patentFleet: policy.halfName, compromise: '実務細則による軌道修正' };
     const h = off.hidden;
 
-    // 0. 奇跡の和風ローカライズ（化学反応シナジー！ ※実務有能 skill>=8 かつ清廉 greed<=4 の厳選人材＆50%確率で発動！）
-    const canMiracle = h.skill >= 8 && h.greed <= 4 && Math.random() < 0.55;
+    // 0. 奇跡の和風ローカライズ（化学反応シナジー！ ※実務有能 skill>=8 かつ強欲でない greed<=5 の厳選人材＆65%確率で発動！）
+    const canMiracle = h.skill >= 8 && h.greed <= 5 && Math.random() < 0.65;
     const isKokuOrR2 = off.school === 'kokugaku' || off.school === 'ritsuryo2';
     // ★律令v2.0（高能力 skill>=8 かつ私心極小 greed<=3 の賢人限定）による現代化ウルトラC！
     if (off.school === 'ritsuryo2' && h.skill >= 8 && h.greed <= 3) {
@@ -1013,18 +1013,44 @@ const GameData = (() => {
       }
     }
 
-    // 1. 蘭学17〜19COSの「歴史的限界（スタート位置）」：当人たちは「これこそ世界最先端の最適解だ！」と本気で信じて進める！
+    // 1. 時代OSの「歴史的限界（鎖国・低技術期）」：学派ごとに「これこそ最適解だ！」と本気で信じる落とし所へ着地
     if (eraCapped) {
-      if (h.autonomy >= 8) {
+      const sameVoc = prevPhrase && prevPhrase === cp.voc;
+      const samePatent = prevPhrase && prevPhrase === cp.patentFleet;
+      if (off.school === 'rangaku') {
+        if (h.autonomy >= 8) {
+          const text = prevPhrase && !prevWasClean
+            ? (sameVoc
+              ? `「${prevPost}の『${prevPhrase}』、まさに我が意を得たり！ さらに蘭書の実務細則を詰めて押し通しますぞ！」`
+              : `「${prevPost}の『${prevPhrase}』では時代遅れですな！ 世界最先端のオランダ流『${cp.voc}』こそが最適解ですぞ！」`)
+            : `「なるほど、合点がいきました！ 世界最先端たるオランダの流儀に倣い、『${cp.voc}』として仕立てるのが一番ですな！」`;
+          return { text, phrase: cp.voc, isClean: false, distortAdjust: prevPhrase && !prevWasClean && !sameVoc ? -8 : 0, backlashDelta: prevPhrase && !prevWasClean && !sameVoc ? 4 : 0, fixLabel: prevPhrase && !prevWasClean && !sameVoc ? '蘭学独断修正 -8 (反発+4)' : '17-19C蘭学OS限界' };
+        } else {
+          const text = prevPhrase && !prevWasClean
+            ? (samePatent
+              ? `「${prevPost}殿の『${prevPhrase}』に異存ございませぬ。このまま蘭書の控えを添えて進達いたします！」`
+              : `「${prevPost}殿の『${prevPhrase}』の御意向を汲みつつ……蘭書の教え通り『${cp.patentFleet}』へ整えるのが最善ですな！」`)
+            : `「大老のご意向、承知いたしました！ 西洋の最新事例に倣い、『${cp.patentFleet}』として整えるのが最善の策にございます！」`;
+          return { text, phrase: cp.patentFleet, isClean: false, distortAdjust: prevPhrase && !prevWasClean && !samePatent ? -6 : 0, backlashDelta: 0, fixLabel: prevPhrase && !prevWasClean && !samePatent ? '蘭学玉虫色修正 -6' : '17-19C蘭学OS限界' };
+        }
+      } else if (isKokuOrR2) {
+        // 国学派・公家（岩倉具視など）：オランダ流ではなく「和魂・古法折衷」で独自に解釈！
+        const kokuPhrase = cp.patentFleet;
         const text = prevPhrase && !prevWasClean
-          ? `「${prevPost}の『${prevPhrase}』では時代遅れですな！ 世界最先端のオランダ流『${cp.voc}』こそが最適解ですぞ！」`
-          : `「なるほど、合点がいきました！ 世界最先端たるオランダの流儀に倣い、『${cp.voc}』として仕立てるのが一番ですな！」`;
-        return { text, phrase: cp.voc, isClean: false, distortAdjust: prevPhrase && !prevWasClean ? -8 : 0, backlashDelta: prevPhrase && !prevWasClean ? 4 : 0, fixLabel: prevPhrase && !prevWasClean ? '蘭学独断修正 -8 (反発+4)' : '17-19C蘭学OS限界' };
+          ? (prevPhrase === kokuPhrase
+            ? `「${prevPost}殿の『${prevPhrase}』は悪くない。朝廷の古式と大義に反せぬよう、私が文言を整えておこう！」`
+            : `「ふむ、${prevPost}殿の『${prevPhrase}』では異国かぶれが過ぎるな。皇国の体面と実利を両立する『${kokuPhrase}』へ仕立て直すのが筋というものよ！」`)
+          : `「なるほど、大老の狙いは見えたぞ。異国の猿真似ではなく、古法と折り合いをつけた『${kokuPhrase}』として整えておこう！」`;
+        return { text, phrase: kokuPhrase, isClean: false, distortAdjust: prevPhrase && !prevWasClean && prevPhrase !== kokuPhrase ? -6 : 0, backlashDelta: h.autonomy >= 8 ? 2 : 0, fixLabel: '⛩ 国学流・独自折衷' };
       } else {
+        // 朱子学派・商人など：幕府の先例と実務の折衷
+        const shushiPhrase = cp.patentFleet;
         const text = prevPhrase && !prevWasClean
-          ? `「${prevPost}殿の『${prevPhrase}』の御意向を汲みつつ……蘭書の教え通り『${cp.patentFleet}』へ整えるのが最善ですな！」`
-          : `「大老のご意向、承知いたしました！ 西洋の最新事例に倣い、『${cp.patentFleet}』として整えるのが最善の策にございます！」`;
-        return { text, phrase: cp.patentFleet, isClean: false, distortAdjust: prevPhrase && !prevWasClean ? -6 : 0, backlashDelta: 0, fixLabel: prevPhrase && !prevWasClean ? '蘭学玉虫色修正 -6' : '17-19C蘭学OS限界' };
+          ? (prevPhrase === shushiPhrase
+            ? `「${prevPost}殿の『${prevPhrase}』、先例にも叶っておりますな。実務の細則を添えて通しましょう！」`
+            : `「${prevPost}殿の『${prevPhrase}』の趣旨を汲みつつ、祖法と現実の折り合いをつけた『${shushiPhrase}』へ整えるのが穏当にございます！」`)
+          : `「大老のご意向は承知仕りました。まずは祖法を崩さぬ『${shushiPhrase}』として現場へ下ろすのが無難にございます！」`;
+        return { text, phrase: shushiPhrase, isClean: false, distortAdjust: prevPhrase && !prevWasClean && prevPhrase !== shushiPhrase ? -5 : 0, backlashDelta: 0, fixLabel: '幕府流・現実折衷' };
       }
     }
 
