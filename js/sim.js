@@ -854,12 +854,24 @@ const GameSim = (() => {
       const eraCapped = (delta <= 6 && advancedPols.includes(pol.id) && (state.openState === 'sakoku' || state.techLevel < 35));
       if (eraCapped) delta = 8;
 
+      // 奇跡の和風ローカライズが直前のステップまでに発動していれば、完成度の高さで後続の歪みを半減！（「これは手が出しにくいな…」）
+      const miracleShielded = !!run.miracleTriggered && delta > 0;
+      if (miracleShielded) {
+        delta = Math.max(0, Math.round(delta * 0.5));
+      }
+
       // 伝言ゲーム曲解エンジンで「前の人の言い換え」を受けた階層別セリフ＋軌道修正効果を解決！
       const relay = GameData.resolveRelayStep(pol, node, off, run.stepIndex, run.lastPost, run.lastPhrase, run.lastWasClean, delta, eraCapped);
       comment = relay.text;
       phrase = relay.phrase;
       isClean = relay.isClean;
       fixLabel = relay.fixLabel || '';
+      if (miracleShielded && !fixLabel && delta > 0) {
+        fixLabel = '🛡 奇跡案に手が出せず歪み半減';
+      }
+      if (fixLabel && (fixLabel.includes('奇跡') || fixLabel.includes('ウルトラC'))) {
+        run.miracleTriggered = true;
+      }
       if (isClean && relay.distortAdjust < 0) {
         // 和風ローカライズ奇跡など意図通りへ逆転着地したステップは自身歪み0にする
         delta = 0;
@@ -887,12 +899,13 @@ const GameSim = (() => {
     if (run.stepIndex < run.route.length - 1) {
       spawnPacket('ord', currentNodeId, run.route[run.stepIndex + 1], 'down', run.id);
     } else {
-      // ★決裁完了！ 累積歪み＋最終アンカー判定（最後の現場が曲解していたら「意図通り」にはならない！）
+      // ★決裁完了！ 累積歪み＋最終アンカー判定（最後の現場が曲解していたら「意図通り」にはならない！ ただし奇跡発動後は歪み半減＆+10以下なら逃げ切りOK）
       let grade = 'success', resultTitle = pol.successName;
       const lastStep = run.steps[run.steps.length - 1];
+      const miracleEscaped = !!run.miracleTriggered && run.distortion < 16 && (!lastStep || lastStep.delta <= 10);
       if (run.distortion >= 52) {
         grade = 'fail'; resultTitle = pol.failName;
-      } else if (run.distortion >= 24 || !run.lastWasClean || (lastStep && lastStep.delta >= 7)) {
+      } else if (!miracleEscaped && (run.distortion >= 24 || !run.lastWasClean || (lastStep && lastStep.delta >= 7))) {
         grade = 'half'; resultTitle = pol.halfName;
       }
 
@@ -1000,8 +1013,8 @@ const GameSim = (() => {
         addDualLog('毎年正月の『諸大名対抗・箱根駅伝』が正式開催決定！', '通信高速化のはずが駅伝大会になったが、各藩の足軽（＝軍事力）の順位だけは勢力図で丸裸になった！');
       }
 
-      // 江戸ウルトラC（奇跡の和風ローカライズ）が発動した改革を施行したら実績として記録（開国時2個以上で上様御前問答が解禁！）
-      const miracleStep = Array.isArray(dec.steps)
+      // 江戸ウルトラC（奇跡の和風ローカライズ）が発動し、最終的にも「✅ 意図通り（success）」で着地した改革のみ実績として記録！
+      const miracleStep = dec.grade === 'success' && Array.isArray(dec.steps)
         ? dec.steps.find(st => st.fixLabel && (st.fixLabel.includes('奇跡') || st.fixLabel.includes('ウルトラC')))
         : null;
       if (miracleStep) {
