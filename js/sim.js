@@ -215,6 +215,13 @@ const GameSim = (() => {
       if (!state.westernInfluence) state.westernInfluence = { uk: 50, fr: 50 };
       if (typeof state.gosankeBonusClaimed !== 'boolean') state.gosankeBonusClaimed = (state.governanceMode === 'gosanke');
       if (typeof state.telegraphFull !== 'boolean') state.telegraphFull = (state.completedPolicies?.telegraph_clock === 'success');
+      if (typeof state.railroadBuilt !== 'boolean') state.railroadBuilt = (state.completedPolicies?.railroad === 'success');
+      if (typeof state.modernLawBuilt !== 'boolean') state.modernLawBuilt = (state.completedPolicies?.modern_law === 'success' || state.completedPolicies?.modern_law === 'half');
+      if (typeof state.publicSchoolBuilt !== 'boolean') state.publicSchoolBuilt = (state.completedPolicies?.public_school === 'success');
+      if (!state.policyTech) state.policyTech = {};
+      GameData.POLICIES.forEach(p => {
+        if (!state.policyTech[p.id]) state.policyTech[p.id] = { phase: p.needsSurvey ? 'locked' : 'ready', progress: 0 };
+      });
       if (state.seqs) {
         inboxSeq = Math.max(1, state.seqs.inbox || 1);
         policyRunSeq = Math.max(1, state.seqs.policyRun || 1);
@@ -281,7 +288,7 @@ const GameSim = (() => {
   }
 
   function recalcAllCapacities() {
-    const techMult = 1 + (state.uiFormatUnlocked ? 0.20 : 0) + (state.telegraphFull ? 0.35 : 0) + (state.techLevel * 0.003);
+    const techMult = 1 + (state.uiFormatUnlocked ? 0.20 : 0) + (state.telegraphFull ? 0.35 : 0) + (state.railroadBuilt ? 0.15 : 0) + (state.techLevel * 0.003);
     for (const node of state.nodes) {
       const off = getOfficialAt(node.id);
       if (!off) { node.capacity = 0; continue; }
@@ -636,8 +643,8 @@ const GameSim = (() => {
     const pol = GameData.POLICIES.find(p => p.id === policyId);
     const pt = state.policyTech[policyId];
     if (!pol || !pt || pt.phase !== 'locked') return { ok: false, msg: '調査不可' };
-    if (pol.id === 'patent_law' && state.openState !== 'unequal' && state.openState !== 'equal') {
-      return { ok: false, msg: '🔒 国際特許法・国際法は全面開国後に調査可能です（オランダ国債でも鎖国中は不可）' };
+    if ((pol.requiresFullOpen || pol.id === 'patent_law' || pol.id === 'modern_army') && state.openState !== 'unequal' && state.openState !== 'equal') {
+      return { ok: false, msg: `🔒 ${pol.name}は全面開国後に調査可能です（浦賀開放・オランダ国債でも鎖国中は不可）` };
     }
     if (pol.requiresOpen && state.openState === 'sakoku' && !state.dutchBondBought) {
       return { ok: false, msg: '🔒 鎖国中はオランダが技術を出し惜しみ中！（浦賀開放・開国・またはオランダ国債引受が必要）' };
@@ -668,6 +675,9 @@ const GameSim = (() => {
     const pol = GameData.POLICIES.find(p => p.id === policyId);
     const pt = state.policyTech[policyId];
     if (!pol || !pt || pt.phase !== 'ready') return { ok: false, msg: '実用化テスト未完了' };
+    if (pol.id === 'lift_ship_ban' && state.openState === 'sakoku' && !state.dutchBondBought) {
+      return { ok: false, msg: '🔒 鎖国中は大型蒸気船の造船ノウハウ不足！（浦賀開放・開国・またはオランダ国債引受で解禁）' };
+    }
     if (pol.id === 'ezo_survey' && !state.ezoThreatDetected) {
       return { ok: false, msg: '🔒 北方の異常未検知（幕閣：「北の果てに金を使う理由がない」／1845年以降または露圧力35%以上で解禁）' };
     }
@@ -843,9 +853,11 @@ const GameSim = (() => {
       run.involvedIds.push(off.id);
       actorName = `${node.short}：${off.name}（${GameData.ORIGINS[off.origin].label} / ${GameData.SCHOOLS[off.school].label}）`;
       const h = off.hidden;
-      // 江戸OS度・利権欲・左遷恨み ＋ 開国後の19世紀洋学(英式・仏式・独式)は帝国主義バイアスが必ず乗る！
+      // 江戸OS度・利権欲・左遷恨み ＋ 開国後の19世紀洋学(英式・仏式・独式)は帝国主義バイアスが必ず乗る（ただし条約改正外交では専門家として軽減！）
       const isWestSch = off.school === 'eigaku' || off.school === 'futsugaku' || off.school === 'doitsugaku' || off.school === 'eifutsu';
-      const nineteenthBias = isWestSch ? (h.autonomy >= 7 ? 12 : 8) : 0;
+      const nineteenthBias = isWestSch
+        ? (pol.id === 'treaty_revision' ? (h.autonomy >= 7 ? 5 : 3) : (h.autonomy >= 7 ? 12 : 8))
+        : 0;
       const rawDistort = (h.edoOs * 2.6 + h.greed * 1.8 - h.skill * 1.4 - state.techLevel * 0.12) + (off.grudge || 0) * 8 + nineteenthBias + (node.overloaded ? 10 : 0);
       delta = Math.max(0, Math.round(rawDistort));
 
@@ -899,13 +911,14 @@ const GameSim = (() => {
     if (run.stepIndex < run.route.length - 1) {
       spawnPacket('ord', currentNodeId, run.route[run.stepIndex + 1], 'down', run.id);
     } else {
-      // ★決裁完了！ 累積歪み＋最終アンカー判定（最後の現場が曲解していたら「意図通り」にはならない！ ただし奇跡発動後は歪み半減＆+10以下なら逃げ切りOK）
+      // ★決裁完了！ 累積歪み＋最終アンカー判定（条約改正は前提6条件クリア済みのため累積歪み14以下で対等外交達成！）
       let grade = 'success', resultTitle = pol.successName;
       const lastStep = run.steps[run.steps.length - 1];
       const miracleEscaped = !!run.miracleTriggered && run.distortion < 16 && (!lastStep || lastStep.delta <= 10);
+      const treatySuccess = pol.id === 'treaty_revision' && (run.distortion - (state.modernLawBuilt ? 4 : 0)) <= 14;
       if (run.distortion >= 52) {
         grade = 'fail'; resultTitle = pol.failName;
-      } else if (!miracleEscaped && (run.distortion >= 24 || !run.lastWasClean || (lastStep && lastStep.delta >= 7))) {
+      } else if (!miracleEscaped && !treatySuccess && (run.distortion >= 24 || !run.lastWasClean || (lastStep && lastStep.delta >= 7))) {
         grade = 'half'; resultTitle = pol.halfName;
       }
 
@@ -1085,6 +1098,26 @@ const GameSim = (() => {
       if (grade === 'half') { state.militaryPower += 12; return '幕府限定の帆船建造に留まった。'; }
       spendMoney(50); return '荷船に大砲を載せた沈没船団が完成…。';
     }
+    if (policyId === 'railroad') {
+      if (grade === 'success') { state.railroadBuilt = true; state.realProduction += 320; state.controlRate = Math.min(100, state.controlRate + 8); recalcAllCapacities(); return '東海道蒸気鉄道開通！ 実質生産力+320・制御率+8・全部署容量+15%！'; }
+      if (grade === 'half') { state.realProduction += 160; state.controlRate = Math.min(100, state.controlRate + 4); return '箱根関所の手形改め付き鉄道が完成（生産+160・制御+4）。'; }
+      spendMoney(80); state.backlash = Math.min(100, state.backlash + 8); return '沿線の土地転がしと駕籠かき一揆で建設が頓挫した…。';
+    }
+    if (policyId === 'modern_law') {
+      if (grade === 'success') {
+        state.modernLawBuilt = true;
+        state.commonerMood = Math.min(100, state.commonerMood + 10);
+        state.powers.forEach(p => { if (p.perceptionIdx < 4) p.perceptionIdx = Math.min(4, p.perceptionIdx + 1); p.pressure = Math.max(5, p.pressure - 10); });
+        return '大足高法典・近代司法確立！ 全列強の対日認識UP・条約改正の歪み-4ボーナス＆庶民+10！';
+      }
+      if (grade === 'half') { state.modernLawBuilt = true; state.commonerMood = Math.min(100, state.commonerMood + 4); state.backlash = Math.min(100, state.backlash + 6); return '全国民帯刀令に曲解されたが一応の法典整備（条約改正の歪み-4・反発+6）。'; }
+      state.backlash = Math.min(100, state.backlash + 10); state.edoSecurity = Math.max(0, state.edoSecurity - 6); return '金次第の示談金法典に曲解され市中が荒れた…。';
+    }
+    if (policyId === 'public_school') {
+      if (grade === 'success') { state.publicSchoolBuilt = true; state.techLevel = Math.min(100, state.techLevel + 14); state.commonerMood = Math.min(100, state.commonerMood + 8); return '全国公教育網・寺子屋近代学制確立！ 技術水準+14・毎月の技術成長UP＆庶民+8！'; }
+      if (grade === 'half') { state.techLevel = Math.min(100, state.techLevel + 6); state.backlash = Math.max(0, state.backlash - 4); return '四書五経・正座三時間義務教育に曲解（技術+6・保守反発-4）。'; }
+      state.commonerMood = Math.max(0, state.commonerMood - 6); return '月謝高騰で豪商専用サロンと化し、庶民の反感を買った…。';
+    }
     if (policyId === 'treaty_revision') {
       if (grade === 'success') { state.treatyRevised = true; state.openState = 'equal'; state.treatyPenalty = 0; state.powers.forEach(p => { p.pressure = Math.max(5, p.pressure - 25); p.treatyStatus = '対等条約'; }); return '【完全独立！】不平等条約撤廃＆近代国家OSへのマイグレーション達成！'; }
       if (grade === 'half') { state.treatyPenalty = Math.max(0, state.treatyPenalty - 12); return '関税率の部分改定に成功！'; }
@@ -1105,7 +1138,7 @@ const GameSim = (() => {
     addDualLog('浦賀港をオランダ船に限定開放。', '全面開国を粘りつつオランダの出し惜しみを緩和！ ただし攘夷派の反発+10。');
     if (window.GameAudio) GameAudio.playHyoshigi();
     saveIronman();
-    return { ok: true, msg: '⚓ 浦賀をオランダへ限定開放！ 洋式軍制・電信の先行調査が解禁されました！' };
+    return { ok: true, msg: '⚓ 浦賀をオランダへ限定開放！ 電信の先行調査＆大船建造の緩和が解禁されました！' };
   }
 
   // 開国後の洋学アクセス流入比率（英式 vs 仏式）をシフト＆正規化（各15〜85%の範囲）
@@ -1204,10 +1237,10 @@ const GameSim = (() => {
           state.dutchBondBought = true;
           p.pressure = 5;
           p.treatyStatus = '国債引受・技術全面提携';
-          addDualLog('幕府、オランダ王国の国債180両を引き受け。', '【ベルギー独立戦争の隙を突いた！】財政難のオランダが感謝感激し、鎖国中でも洋式軍制・電信の先行調査を解禁！（毎月利子+3両）');
-          pushInbox({ category: 'reform', priority: 'urgent', title: '【外交大金星！】オランダ国債引受で技術先行解禁！', summary: '鎖国中でも洋式軍制・電信の海外調査が可能に！ さらに毎月利子+3両！（※国際特許法は全面開国後）', body: '清国経由の裏情報を活かした見事な金融外交です！', urgent: true });
+          addDualLog('幕府、オランダ王国の国債180両を引き受け。', '【ベルギー独立戦争の隙を突いた！】財政難のオランダが感謝感激し、鎖国中でも電信の先行調査と大船建造の緩和を解禁！（毎月利子+3両）');
+          pushInbox({ category: 'reform', priority: 'urgent', title: '【外交大金星！】オランダ国債引受で電信＆大船建造が先行解禁！', summary: '鎖国中でも電信の海外調査と大船建造の緩和が可能に！ さらに毎月利子+3両！（※洋式軍制・国際特許法は全面開国後）', body: '清国経由の裏情報を活かした見事な金融外交です！', urgent: true });
           if (window.GameAudio) GameAudio.playSuccess();
-          return { ok: true, msg: '💴 オランダ国債を引受！ 鎖国中でも軍制・電信の先行調査が解禁＆毎月利子+3両！' };
+          return { ok: true, msg: '💴 オランダ国債を引受！ 鎖国中でも電信の先行調査＆大船建造が解禁＆毎月利子+3両！' };
         }
         const cost = state.openState === 'uraga_nl' ? 55 : 80;
         if (!canAfford(cost)) return { ok: false, msg: `買付費不足（${cost}両）` };
@@ -1236,7 +1269,7 @@ const GameSim = (() => {
         if (sat) sat.hiddenArmy += 6;
         addDualLog('フランス帝国より軍事顧問・借款120両を受け入れ。', '即座に+120両・軍事+10を得たが、英国が激怒（英圧力+14）し薩摩への武器支援を加速させた！');
         if (window.GameAudio) GameAudio.playBuild();
-        return { ok: true, msg: '💰 仏国借款+120両＆軍事+10！（代償：英国圧力+14・薩摩裏軍備+6）' };
+        return { ok: true, msg: '💰 仏国借款+120両＆軍事+10！（代償：英国圧力+14・薩摩の密輸軍備+6）' };
       }
       if (p.id === 'uk') {
         if (!canAfford(90)) return { ok: false, msg: '工作費不足（90両）' };
@@ -1265,8 +1298,8 @@ const GameSim = (() => {
         p.pressure = Math.max(5, p.pressure - 10);
         if (!state.dutchDebtKnown && state.year >= 1844) {
           state.dutchDebtKnown = true;
-          addDualLog('清国商船との通商協議により唐船風説書を入手。', '【極秘情報！】ベルギー独立戦争の戦費でオランダ王国が財政難との報！ オランダ国債を引き受ければ軍制・電信の先行調査を解放させられる！');
-          pushInbox({ category: 'tech', priority: 'urgent', title: '【清国経由の極秘情報！】オランダがベルギー戦費で金欠！', summary: 'オランダの外交欄に『💴 オランダ国債引受(180両)』が出現！ 鎖国中でも軍制・電信の先行調査が解禁できます！', body: 'オランダ自身はプライドから隠していますが、唐船の風説書から欧州の裏事情を掴みました！', urgent: true });
+          addDualLog('清国商船との通商協議により唐船風説書を入手。', '【極秘情報！】ベルギー独立戦争の戦費でオランダ王国が財政難との報！ オランダ国債を引き受ければ電信の先行調査と大船建造を解放させられる！');
+          pushInbox({ category: 'tech', priority: 'urgent', title: '【清国経由の極秘情報！】オランダがベルギー戦費で金欠！', summary: 'オランダの外交欄に『💴 オランダ国債引受(180両)』が出現！ 鎖国中でも電信の先行調査と大船建造が解禁できます！', body: 'オランダ自身はプライドから隠していますが、唐船の風説書から欧州の裏事情を掴みました！', urgent: true });
           if (window.GameAudio) GameAudio.playSuccess();
           return { ok: true, msg: '🐉 清国経由で極秘情報入手！ オランダのベルギー戦費危機を掴んだ！（オランダ欄を確認！）' };
         }
@@ -1409,12 +1442,26 @@ const GameSim = (() => {
 
   function strikeExposedDomain(domainId) {
     const d = state.domains.find(x => x.id === domainId);
-    if (!d || d.spyLevel < 60) return { ok: false, msg: '潜入度60%以上が必要です' };
-    d.exposed = true; d.hiddenArmy = Math.max(10, Math.round(d.hiddenArmy * 0.6)); d.lieLevel = Math.max(5, d.lieLevel - 45);
-    d.loyalty = Math.min(100, d.loyalty + 15); d.spyLevel = Math.max(20, d.spyLevel - 40); addMoney(75);
-    addDualLog(`${d.name}の不正を御庭番が摘発、過料75両を徴収。`, `裏で進んでいた${d.name}の密貿易・軍備増強に痛打を与えた！`);
+    if (!d) return { ok: false, msg: '対象藩が見つかりません' };
+    const cdKey = `strike_${domainId}`;
+    if ((state.cooldowns[cdKey] || 0) > 0) {
+      return { ok: false, msg: `御庭番が潜入網を再構築中です（あと${state.cooldowns[cdKey]}ヶ月）` };
+    }
+    if (!d.exposed || d.lieLevel < 25) {
+      return { ok: false, msg: '御庭番が不正の証拠（兆候）を掴んだときのみ摘発できます（潜入度60%以上で看破）' };
+    }
+    d.exposed = false;
+    d.spyLevel = 0;
+    d.hiddenArmy = Math.max(10, Math.round(d.hiddenArmy * 0.75));
+    d.hiddenCash = Math.max(0, Math.round(d.hiddenCash * 0.7));
+    d.lieLevel = Math.max(5, d.lieLevel - 40);
+    d.loyalty = Math.max(0, d.loyalty - 12);
+    state.backlash = Math.min(100, state.backlash + 4);
+    state.cooldowns[cdKey] = 18;
+    addMoney(60);
+    addDualLog(`${d.name}の密貿易・不正軍備を御庭番が摘発、過料60両を徴収。`, `${d.name}の密輸軍備を25%没収し痛打を与えたが、面目を潰された藩は激怒（親幕-12・反発+4）。潜入網も露見し再潜入が必要に！`);
     if (window.GameAudio) GameAudio.playSuccess();
-    return { ok: true, msg: `${d.name}の密貿易を摘発！ 軍備没収＆過料+75両` };
+    return { ok: true, msg: `${d.name}の不正を摘発！ 密輸軍備を没収＆過料+60両（親幕-12・反発+4・再潜入必要）` };
   }
 
   function setBudget(key, val) { if (state.budget[key] !== undefined) state.budget[key] = Math.max(0, Math.min(100, Number(val))); }
@@ -1670,10 +1717,10 @@ const GameSim = (() => {
       } else if (h.skill >= 7 && h.greed <= 5 && h.loyalty >= 5) {
         if (sat) sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 3);
         addMoney(20);
-        outcome = `${off.name}（${finalNode.short}）が潜入藩士を摘発し密輸品を押収！（薩摩裏軍備-3・+20両）`;
+        outcome = `${off.name}（${finalNode.short}）が潜入藩士を摘発し密輸品を押収！（薩摩の密輸軍備-3・+20両）`;
       } else if (h.greed >= 7 || h.loyalty <= 3) {
         if (sat) sat.hiddenArmy += 4;
-        outcome = `${off.name}が袖の下（あるいは尊王への同情）で外様藩士の密談を目こぼし！（薩摩裏軍備+4！）`;
+        outcome = `${off.name}が袖の下（あるいは尊王への同情）で外様藩士の密談を目こぼし！（薩摩の密輸軍備+4！）`;
       } else {
         outcome = `${off.name}が長崎の出入り改めを先例通り実施した。`;
       }
@@ -1754,7 +1801,7 @@ const GameSim = (() => {
       } else if (off.school === 'kokugaku' || h.loyalty <= 4) {
         const rebel = Math.random() < 0.5 ? sat : cho;
         if (rebel) { rebel.hiddenCash += 20; rebel.hiddenArmy += 4; }
-        outcome = `${off.name}が尊王への同情から${rebel ? rebel.name : '外様藩'}に甘い裁定を下した！（裏軍備+4・資金+20！）`;
+        outcome = `${off.name}が尊王への同情から${rebel ? rebel.name : '外様藩'}に甘い裁定を下した！（密輸軍備+4・資金+20！）`;
       } else if (h.greed >= 7) {
         if (others) others.loyalty = Math.max(10, others.loyalty - 4);
         state.backlash = Math.min(100, state.backlash + 3);
@@ -1989,7 +2036,9 @@ const GameSim = (() => {
       const choshu = state.domains.find(d => d.id === 'choshu');
       tag = '🏯 薩長・朝廷';
       if (Math.random() < 0.5) {
-        lineA = `噂では薩摩（裏軍備${satsuma?.exposed ? satsuma.hiddenArmy : '不明'}）と長州が英国商人から密かに洋式銃を買い集めているとか…。`;
+        lineA = satsuma?.exposed
+          ? `噂では薩摩（密造兵力${satsuma.hiddenArmy}相当）と長州が英国商人から密かに洋式銃を買い集めているとか…。`
+          : `噂では薩摩と長州が英国商人から密かに洋式銃を買い集めているとか…。`;
         lineB = `御庭番を潜入させて証拠を掴まねば、いつか幕府がひっくり返されますぞ！`;
       } else {
         lineA = `京都の朝廷では地下家（下級公家）たちが過激な攘夷論を煽っているようですな。`;
@@ -2630,7 +2679,7 @@ const GameSim = (() => {
               choices.push({ label: ev.choiceA.label, apply: (s) => { const d = s.domains.find(x => x.id === 'satsuma'); if (d) { d.loyalty = Math.max(5, d.loyalty - 15); d.hiddenArmy = Math.max(10, d.hiddenArmy - 18); d.exposed = true; } s.backlash = Math.min(100, s.backlash + 8); return '薩摩の密貿易を厳重摘発！ 軍備を削いだが薩摩との対立が決定的になった！'; } });
               choices.push({ label: ev.choiceB.label, apply: (s) => { addMoney(70); const d = s.domains.find(x => x.id === 'satsuma'); if (d) d.hiddenArmy += 12; return '関税上納と引き換えに薩摩の琉球密貿易を黙認した（薩摩軍備+12）。'; } });
             }
-            addModernOverride('御庭番の内偵証拠で密輸商人のみ摘発し薩摩の面目を保つ', 80, (s) => { const d = s.domains.find(x => x.id === 'satsuma'); if (d) { d.hiddenArmy = Math.max(10, d.hiddenArmy - 14); d.exposed = true; } return '大老の独断で密輸ルートだけを精密摘発！ 薩摩との全面衝突を避けつつ裏軍備を削いだ！'; });
+            addModernOverride('御庭番の内偵証拠で密輸商人のみ摘発し薩摩の面目を保つ', 80, (s) => { const d = s.domains.find(x => x.id === 'satsuma'); if (d) { d.hiddenArmy = Math.max(10, d.hiddenArmy - 14); d.exposed = true; } return '大老の独断で密輸ルートだけを精密摘発！ 薩摩との全面衝突を避けつつ密輸軍備を削いだ！'; });
           } else if (ev.id === 'court_secret_edict') {
             choices.push({ label: ev.choiceA.label, apply: (s) => { s.court.lower = Math.max(5, s.court.lower - 14); s.backlash = Math.min(100, s.backlash + 16); s.edoSecurity = Math.max(0, s.edoSecurity - 8); return '過激公家を弾圧して密勅を封じたが、攘夷派の恨みと暗殺リスクが急増した！'; } });
             choices.push({ label: ev.choiceB.label, apply: (s) => { spendMoney(110); s.backlash = Math.max(0, s.backlash - 10); s.court.upper = Math.min(100, s.court.upper + 14); return '朝廷への献金と公武合体工作により、密勅の撤回に成功した！'; } });
@@ -2668,7 +2717,7 @@ const GameSim = (() => {
                 const uk = s.powers.find(p => p.id === 'uk');
                 if (!off) {
                   if (sat) sat.hiddenArmy += 18;
-                  return `【丸投げ失敗】${post}が空席だったため完全放置され、薩英が電撃同盟を結んだ！（薩摩裏軍備+18）`;
+                  return `【丸投げ失敗】${post}が空席だったため完全放置され、薩英が電撃同盟を結んだ！（薩摩の密輸軍備+18）`;
                 }
                 const h = off.hidden;
                 if ((off.school === 'eigaku' || off.school === 'futsugaku' || off.school === 'eifutsu' || off.school === 'rangaku') && h.skill >= 8 && h.greed <= 5) {
@@ -2954,6 +3003,8 @@ const GameSim = (() => {
       state.realProduction += 6;
       state.backlash = Math.min(100, state.backlash + 0.6);
     }
+    if (state.publicSchoolBuilt) state.techLevel = Math.min(100, state.techLevel + 0.35);
+    if (state.railroadBuilt) state.realProduction += 5;
     if (state.governanceMode === 'gosanke') state.backlash = Math.max(0, state.backlash - 0.35);
     if (state.governanceMode === 'diet') state.backlash = Math.max(0, state.backlash - 0.75);
 
@@ -3086,7 +3137,7 @@ const GameSim = (() => {
         d.spyLevel = Math.min(100, d.spyLevel + spyGain);
         if (d.spyLevel >= 60 && !d.exposed && d.lieLevel >= 30) {
           d.exposed = true;
-          addDualLog(`${d.name}より「凶作のため手伝普請の免除を願う」と上申。`, `御庭番が潜入調査で${d.name}の密貿易・裏軍備(${d.hiddenArmy})を完全に把握！`);
+          addDualLog(`${d.name}より「凶作のため手伝普請の免除を願う」と上申。`, `御庭番が潜入調査で${d.name}の密貿易・隠し兵力(${d.hiddenArmy})の証拠を完全に把握！`);
         }
       }
     }
@@ -3423,6 +3474,15 @@ const GameSim = (() => {
     if (mIds.has('lift_ship_ban')) {
       punchlines.push('なお、21世紀の現在に至っても日本の巨大コンテナ船はすべて『北前丸』の屋号と帆柱の飾りを掲げて太平洋を横断している。');
     }
+    if (mIds.has('railroad')) {
+      punchlines.push('なお、21世紀の現在に至っても東海道新幹線の各駅は五十三次の宿場名で呼ばれ、車内販売の駅弁と茶汲みは国指定の伝統芸能になっている。');
+    }
+    if (mIds.has('modern_law')) {
+      punchlines.push('なお、21世紀の現在に至っても日本の公務員や企業役員の役職手当は『足高（たしだか）』と呼ばれており、退任すると元の石高に戻る伝統が生きている。');
+    }
+    if (mIds.has('public_school')) {
+      punchlines.push('なお、21世紀の現在に至っても日本の小中学校の正式名称は『寺子屋』であり、世界最高水準の理数教育が畳敷きの教室で行われている。');
+    }
     if (punchlines.length === 0) {
       if (state.ritsuryoV2Adopted) {
         punchlines.push('なお、21世紀の現在に至っても内閣総理大臣の正式官職名は『左大臣』であり、省庁のサーバー起動ログには今も RitsuryoOS Kernel 701 の文字が流れ続けている。');
@@ -3464,6 +3524,9 @@ const GameSim = (() => {
     if (state.patentUnlocked) score += 250;
     if (state.ezoSurveyed) score += 200;
     if (state.treatyRevised) score += 500;
+    if (state.railroadBuilt) score += 150;
+    if (state.modernLawBuilt) score += 150;
+    if (state.publicSchoolBuilt) score += 150;
     if (state.boshinWon) score += 400;
     const hasR2 = !!state.ritsuryoV2Adopted;
     if (hasR2) score += 450;
@@ -3477,9 +3540,15 @@ const GameSim = (() => {
     else if (hasR2) rank = '律令OSをv2.0へ昇華させた左大臣（チーフシステムアーキテクト）';
     else if (state.boshinWon) rank = '慶応維新を成し遂げし不敗の大老';
     else if (state.bloodlessSurrender) rank = '江戸を救い駿府へ隠棲した元大老';
-    else if (score >= 3000) rank = '近代国家OSを創りし伝説の大老';
-    else if (score >= 2200) rank = '大政稟議の立役者（独立維持）';
-    else rank = '木のブランコ量産奉行';
+    else if (state.openState === 'equal') {
+      if (score >= 3000) rank = '近代国家OSを創りし伝説の大老';
+      else if (score >= 2200) rank = '大政稟議の立役者（完全独立）';
+      else rank = '条約改正を成し遂げし改革大老';
+    } else {
+      if (score >= 3000) rank = '律令OSを延命させ続けた老練大老（不完全独立）';
+      else if (score >= 2200) rank = '幕末を凌ぎ切った延命大老（不完全独立）';
+      else rank = '木のブランコ量産奉行';
+    }
     return { score: Math.max(0, score), rank, survived };
   }
 

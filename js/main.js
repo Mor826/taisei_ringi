@@ -457,14 +457,18 @@
       } else if (running) {
         btnHtml = `<button class="btn-action" disabled>組織図を稟議下降中...</button>`;
       } else if (pt.phase === 'locked') {
-        const lockedBySakoku = pol.requiresOpen && s.openState === 'sakoku' && !s.dutchBondBought;
-        btnHtml = `<button class="btn-action" data-act="survey" data-id="${pol.id}" ${lockedBySakoku ? 'disabled' : ''}>${lockedBySakoku ? '🔒 浦賀開放/開国/蘭国債が必要' : `🔍 海外調査 (${pol.surveyCost}両)`}</button>`;
+        const lockedByFullOpen = (pol.requiresFullOpen || pol.id === 'patent_law' || pol.id === 'modern_army') && s.openState !== 'unequal' && s.openState !== 'equal';
+        const lockedBySakoku = !lockedByFullOpen && pol.requiresOpen && s.openState === 'sakoku' && !s.dutchBondBought;
+        const lockLabel = lockedByFullOpen ? '🔒 全面開国後に調査可能' : '🔒 浦賀開放/開国/蘭国債が必要';
+        btnHtml = `<button class="btn-action" data-act="survey" data-id="${pol.id}" ${(lockedByFullOpen || lockedBySakoku) ? 'disabled' : ''}>${(lockedByFullOpen || lockedBySakoku) ? lockLabel : `🔍 海外調査 (${pol.surveyCost}両)`}</button>`;
       } else if (pt.phase === 'surveying') {
         btnHtml = `<button class="btn-action" disabled>調査中 (${Math.round(pt.progress)}%)...</button>`;
       } else if (pt.phase === 'surveyed') {
         btnHtml = `<button class="btn-action gold" data-act="test" data-id="${pol.id}">🧪 開成所テスト (${pol.testCost}両)</button>`;
       } else if (pt.phase === 'testing') {
         btnHtml = `<button class="btn-action" disabled>実用化テスト中 (${Math.round(pt.progress)}%)...</button>`;
+      } else if (pol.id === 'lift_ship_ban' && s.openState === 'sakoku' && !s.dutchBondBought) {
+        btnHtml = `<button class="btn-action" disabled>🔒 浦賀開放/開国/蘭国債が必要</button>`;
       } else if (pol.id === 'ezo_survey' && !s.ezoThreatDetected) {
         btnHtml = `<button class="btn-action" disabled>🔒 北方の異常未検知（1845年〜／露圧力35%で解禁）</button>`;
       } else {
@@ -810,7 +814,7 @@
             const cdNeg = s.cooldowns[`dip_${p.id}_negotiate`] || 0;
             const cdSpec = s.cooldowns[`dip_${p.id}_special`] || 0;
             let specLabel = '🔫 兵器(110両)';
-            if (p.id === 'nl') specLabel = (s.dutchDebtKnown && !s.dutchBondBought) ? '💴 蘭国債引受(180両・全解禁!)' : `📚 蘭書買付(${s.openState === 'uraga_nl' ? 55 : 80}両)`;
+            if (p.id === 'nl') specLabel = (s.dutchDebtKnown && !s.dutchBondBought) ? '💴 蘭国債引受(180両・電信&大船解禁!)' : `📚 蘭書買付(${s.openState === 'uraga_nl' ? 55 : 80}両)`;
             else if (p.id === 'us') specLabel = '🔫 型落ち即買(100両)';
             else if (p.id === 'fr') specLabel = '💰 仏借款+120両(英圧↑)';
             else if (p.id === 'uk') specLabel = '🎩 議会工作(90両)';
@@ -857,14 +861,18 @@
               : [];
             return s.domains.map(d => {
               const cdLob = s.cooldowns[`lobby_${d.id}`] || 0;
+              const cdStrike = s.cooldowns[`strike_${d.id}`] || 0;
               const isFriendlyOpen = d.group === 'fudai' || d.group === 'gosanke' || d.loyalty >= 55;
               const ekidenRank = ekidenOrder.indexOf(d.id) + 1;
               let intelHtml = '表向きは平穏を装っている（御庭番潜入で裏取り可能）';
               if (d.exposed && !isFriendlyOpen) {
-                intelHtml = `<span style="color:#f87171">🚨 裏軍備 ${d.hiddenArmy} / 隠し資金 ${d.hiddenCash}両 を看破！</span>`;
+                intelHtml = `<span style="color:#f87171">🚨 密輸兵力 ${d.hiddenArmy} / 隠し資金 ${d.hiddenCash}両 の証拠を看破！</span>`;
               } else if (isFriendlyOpen) {
                 intelHtml = `<span style="color:#34d399">⚔ 藩軍備 ${d.hiddenArmy} / 藩資金 ${d.hiddenCash}両（幕府へ報告済）</span>`;
               }
+              const strikeBtnHtml = (d.exposed && d.lieLevel >= 25)
+                ? `<button class="btn-mini" style="background:#991b1b" data-strike="${d.id}" ${cdStrike > 0 ? 'disabled' : ''}>${cdStrike > 0 ? `摘発(${cdStrike}m)` : '⚡ 摘発'}</button>`
+                : '';
               return `
                 <div class="card">
                   <div class="card-title">
@@ -879,7 +887,7 @@
                   <div class="btn-row">
                     <button class="btn-action" data-lobby="${d.id}" ${cdLob > 0 ? 'disabled' : ''}>${cdLob > 0 ? `工作(${cdLob}m)` : '🍶 工作(60両)'}</button>
                     <button class="btn-mini" data-spy="${d.id}">${d.spyActive ? '潜入解除' : '👁 潜入'}</button>
-                    ${d.spyLevel >= 60 ? `<button class="btn-mini" style="background:#991b1b" data-strike="${d.id}">⚡ 摘発</button>` : ''}
+                    ${strikeBtnHtml}
                   </div>
                 </div>
               `;

@@ -391,6 +391,51 @@ const GameData = (() => {
       }
     },
     {
+      id: 'railroad', name: '蒸気鉄道・東海道幹線敷設', line: 'tec',
+      requiresOpen: true, requiresFullOpen: true, needsSurvey: true, needsTest: true, surveyCost: 70, testCost: 90, cost: 200,
+      intent: '東海道へ蒸気鉄道を敷設し、物流・兵站・全国統治の速度を飛躍的に高める。',
+      unlockDesc: '実質生産力+320・全国制御率+8・全部署処理容量+15%（開国後解禁）',
+      successName: '東海道蒸気鉄道・全国幹線開通！',
+      halfName: '箱根関所で降車・手形改め付き蒸気鉄道',
+      failName: '豪商土地転がし＆駕籠かき一揆で建設頓挫',
+      biasTexts: {
+        shushi:  '「東海道の宿場町と駕籠かきが路頭に迷う！ 機関車は箱根の関所で毎回止めて手形改めをせよ！」',
+        kokugaku:'「異国の鉄の龍が御所の近くを走るとは何事か！ 伊勢と京都を避けて山奥を大迂回せよ！」',
+        merchant:'「沿線の土地を先に買い占め、運賃を駕籠の3倍に吊り上げておきました！」',
+        eifutsu: '「英国資本へ運賃権を丸投げして、国内の物流インフラを外国証券化しました！」'
+      }
+    },
+    {
+      id: 'modern_law', name: '近代法典・大足高の制（身分再編）', line: 'fin',
+      requiresOpen: true, requiresFullOpen: true, needsSurvey: true, needsTest: true, surveyCost: 65, testCost: 75, cost: 180,
+      intent: '吉宗公の足高の制を拡張して階級間の行き来を緩和し、列強が認める近代法典を整備する。',
+      unlockDesc: '全列強の対日認識UP・条約改正の歪み-4ボーナス・庶民支持+10（開国後解禁）',
+      successName: '大足高法典・近代司法制度確立！',
+      halfName: '全国民・帯刀義務化令（全員武士格上げ）',
+      failName: '金次第の免罪符法典（示談金無罪制度）',
+      biasTexts: {
+        fudai:   '「四民平等だと？ ならば全員を武士の格に引き上げ、百姓町人にも帯刀を義務付けよ！」',
+        kokugaku:'「異国のナポレオン法典など不要！ 大宝律令の戸籍法をそのまま現代語訳して公布せよ！」',
+        merchant:'「罰金刑をすべて『幕府公認の示談金（金さえ払えば無罪）』へ書き換えておきました！」',
+        eifutsu: '「ナポレオン法典を丸写しし、家族制度も藩法も一夜で全廃して大暴動になりました！」'
+      }
+    },
+    {
+      id: 'public_school', name: '国民皆学・寺子屋近代化（公教育網）', line: 'tec',
+      requiresOpen: true, requiresFullOpen: true, needsSurvey: true, needsTest: false, surveyCost: 60, testCost: 0, cost: 150,
+      intent: '全国に広がる寺子屋・藩校を近代学校網へ接続し、技術者と近代人材を育成する。',
+      unlockDesc: '技術水準+14・毎月の技術成長ブースト・庶民支持+8（開国後解禁）',
+      successName: '全国公教育網・寺子屋近代学制確立！',
+      halfName: '四書五経・正座三時間義務教育令',
+      failName: '月謝高騰で豪商の子弟専用サロン化',
+      biasTexts: {
+        shushi:  '「読み書き算盤の前にまず『四書五経の丸暗記と正座3時間』を義務教育にせよ！」',
+        merchant:'「教科書の出版権を御用達本屋に独占させ、月謝を5倍に吊り上げておきました！」',
+        kokugaku:'「異国の理数より古事記と和歌の暗唱を最優先科目に据えました！」',
+        eifutsu: '「仏国流の中央集権画一教育で、全国すべての児童が同じ時刻に同じ頁を開く統制学校にしました！」'
+      }
+    },
+    {
       id: 'treaty_revision', name: '不平等条約改正・近代国家OS移行', line: 'dip',
       requiresOpen: true, needsSurvey: false, needsTest: false, surveyCost: 0, testCost: 0, cost: 260,
       intent: '近代法典・外交組織・国力を盾に不平等条約を撤廃し、対等な独立国家へ至る。',
@@ -793,6 +838,64 @@ const GameData = (() => {
         greed:    { text: '「{prevPost}様の『{prevPhrase}』の舞踏会は大盛況でした！ 条約改正の話は誰も切り出しませんでしたが！」', phrase: '舞踏会だけの外交敗北' },
         default:  { text: '「{prevPost}様の『{prevPhrase}』の結果、列強に法制度の不備を突かれて交渉決裂しました！」', phrase: '法典不備で交渉決裂' }
       }
+    },
+    railroad: {
+      t1: {
+        shushi:   { text: '「蒸気鉄道？ 宿場町と駕籠かきが潰れては一大事！ 機関車は箱根の関所で毎回降車して手形改めを受けよ！」', phrase: '箱根関所の手形改め鉄道' },
+        kokugaku: { text: '「異国の鉄の龍が御所の近くを走るなど不敬千万！ 伊勢と京都を避けて山奥を大迂回せよ！」', phrase: '聖地大迂回の山岳鉄道' },
+        merchant: { text: '「蒸気鉄道ですな！ ならば沿線の土地を先に買い占め、運賃を駕籠の3倍で徴収いたしましょう！」', phrase: '沿線土地転がし高運賃鉄道' },
+        default:  { text: '「東海道へ鉄路を敷く？ 参勤交代の行列と鉢合わせしたら大変ゆえ、昼間は運行禁止にしよう！」', phrase: '参勤交代優先の夜間限定鉄道' }
+      },
+      t2: {
+        merchant: { text: '「{prevPost}殿の『{prevPhrase}』を拝承！ レールと石炭の調達を懇意の問屋へ独占発注し、工費を2倍に盛っておきました！」', phrase: '工費2倍の談合鉄路' },
+        shushi:   { text: '「{prevPost}殿の『{prevPhrase}』を厳守し、一等車は譜代大名専用・町人は貨車へ押し込む身分客車制としました！」', phrase: '身分厳格・大名専用客車制' },
+        kokugaku: { text: '「{prevPost}殿の『{prevPhrase}』に加え、機関車の先頭にしめ縄と御札を掲げる神式運行規則を定めました！」', phrase: 'しめ縄付き神式蒸気機関車' },
+        default:  { text: '「{prevPost}殿の『{prevPhrase}』を現場へ通達しましたが、諸藩が『領内通過料』を要求して線路が寸断されました！」', phrase: '諸藩通過料で寸断された鉄路' }
+      },
+      t3: {
+        coverup:  { text: '「{prevPost}様の『{prevPhrase}』は箱根の坂を登れず止まりましたが、報告書には『風雅な観光徐行運転』と記しておきました！」', phrase: '坂を登れぬ観光徐行鉄道' },
+        greed:    { text: '「{prevPost}様の『{prevPhrase}』の用地買収で莫大な口利き料が入りました！ 線路はまだ3里しか敷けておりませんが！」', phrase: '3里で頓挫した利権鉄道' },
+        default:  { text: '「{prevPost}様の『{prevPhrase}』の結果、東海道が関所渋滞と駕籠かき一揆で大混乱しております！」', phrase: '関所渋滞と駕籠かき一揆' }
+      }
+    },
+    modern_law: {
+      t1: {
+        fudai:    { text: '「身分差を緩めよと？ ならば全員を武士の格に引き上げ、百姓町人にも苗字と帯刀を義務付ければ文句はあるまい！」', phrase: '全国民・帯刀義務化令' },
+        shushi:   { text: '「四民の別は天の秩序なり！ 近代法典と称しつつも、武士への無礼討ち権だけは条文の筆頭に残せ！」', phrase: '無礼討ち温存の身分法典' },
+        kokugaku: { text: '「異人の法典など無用！ 大宝律令の戸籍法と冠位十二階をそのまま現代語訳して公布せよ！」', phrase: '大宝律令・現代語訳法典' },
+        merchant: { text: '「法の下の平等ですな！ ならば罰則をすべて『金で解決できる公認示談金制度』へ改めましょう！」', phrase: '金次第の公認示談金法典' },
+        default:  { text: '「吉宗公の『足高の制』を広げよと？ 家格と役職の折り合いがつかず、但し書きが三百条に膨れ上がりました！」', phrase: '但し書き三百条の折衷法典' }
+      },
+      t2: {
+        merchant: { text: '「{prevPost}殿の『{prevPhrase}』を拝承！ 訴訟の印紙代と代言人免許を豪商ギルドの独占利権にしておきました！」', phrase: '豪商独占の訴訟利権法典' },
+        shushi:   { text: '「{prevPost}殿の『{prevPhrase}』を守るため、町人と武士の裁判所を別々にして格式の序列を死守しました！」', phrase: '身分別の二重法廷制度' },
+        kokugaku: { text: '「{prevPost}殿の『{prevPhrase}』の精神を重んじ、判決文はすべて万葉仮名の雅文で書く規則にしました！」', phrase: '万葉仮名・雅文判決ルール' },
+        default:  { text: '「{prevPost}殿の『{prevPhrase}』を諸藩へ通達しましたが、各藩が独自法を主張して全国統一が進みませぬ！」', phrase: '諸藩独自法で不統一な法典' }
+      },
+      t3: {
+        coverup:  { text: '「{prevPost}様の『{prevPhrase}』は庶民にも列強にも意味不明でしたが、報告書には『法整備完了』と印を押しておきました！」', phrase: '名ばかりの法整備完了報告' },
+        greed:    { text: '「{prevPost}様の『{prevPhrase}』のおかげで示談金の仲介手数料が大繁盛です！ 金持ちは誰も捕まりませぬが！」', phrase: '金持ち無罪の示談金法廷' },
+        default:  { text: '「{prevPost}様の『{prevPhrase}』の結果、江戸市中が帯刀した町人同士の喧嘩で大騒ぎになっております！」', phrase: '全国民帯刀の市中大混乱' }
+      }
+    },
+    public_school: {
+      t1: {
+        shushi:   { text: '「国民皆学？ 結構！ ならば読み書き算盤の前にまず『四書五経の丸暗記と正座3時間』を義務教育にせよ！」', phrase: '四書五経・正座三時間義務教育' },
+        kokugaku: { text: '「異国の理数より、まず全国の児童へ古事記と和歌の暗唱を徹底させる皇学塾へ改組せよ！」', phrase: '古事記暗唱・皇学義務塾' },
+        merchant: { text: '「全国に学校を建てるのですな！ 教科書の出版権を御用達本屋へ独占させ、月謝で稼ぎましょう！」', phrase: '御用本屋独占の高月謝学制' },
+        default:  { text: '「寺子屋を幕府直轄に？ まずは全国の師匠へ礼儀作法と門閥の資格試験を課すのが先決ですな！」', phrase: '資格試験だらけの寺子屋統制' }
+      },
+      t2: {
+        merchant: { text: '「{prevPost}殿の『{prevPhrase}』を拝承！ 教科書と墨筆の指定販売網を張り、庶民の学費を5倍に引き上げました！」', phrase: '学費5倍の指定教材利権' },
+        shushi:   { text: '「{prevPost}殿の『{prevPhrase}』を厳格化し、武士の子弟と町人の子弟は別の校舎で学ぶ身分制学区にしました！」', phrase: '身分別の分離学区制度' },
+        kokugaku: { text: '「{prevPost}殿の『{prevPhrase}』に加え、毎朝校庭で京の都へ遥拝する儀式を1時間組み込みました！」', phrase: '毎朝1時間の遥拝儀式学校' },
+        default:  { text: '「{prevPost}殿の『{prevPhrase}』を全国へ下ろしましたが、農繁期の子どもたちが通えず空室が目立ちます！」', phrase: '農繁期に通えぬ画一学校' }
+      },
+      t3: {
+        coverup:  { text: '「{prevPost}様の『{prevPhrase}』で寺子屋が閑古鳥ですが、名簿上の就学率だけは『百パーセント』と報告しておきました！」', phrase: '名簿上100%の幽霊就学率' },
+        greed:    { text: '「{prevPost}様の『{prevPhrase}』で豪商の息子だけが集まる高級サロンが完成しました！ 庶民は締め出しましたが！」', phrase: '豪商子弟専用の高級サロン' },
+        default:  { text: '「{prevPost}様の『{prevPhrase}』の結果、正座で足が痺れた児童が続出して寺子屋の評判がガタ落ちです！」', phrase: '正座地獄で不評の義務教育' }
+      }
     }
   };
 
@@ -807,6 +910,9 @@ const GameData = (() => {
     patent_law:      { clean: '近代特許法・国際法', voc: 'オランダ流の専売特許状（モノポリー免許）', patentFleet: '幕府お墨付きの職人専売免許制度', compromise: '「献上品の控えを発明者の専売証明として扱う」という運用' },
     ezo_survey:      { clean: '蝦夷地測量と北方防衛', voc: '蘭学測量隊による箱館・沿岸の実測海図', patentFleet: '松前藩の顔を立てた蝦夷地共同警備体制', compromise: '「定義論争と並行して現場の地図作成だけ先行させる」という段取り' },
     lift_ship_ban:   { clean: '大船建造解禁の原案', voc: '和船船体＋西洋帆の合いの子船（竜骨なし）', patentFleet: '親藩・幕府限定の大型御用廻船（合いの子船）', compromise: '「海運御用船の名目で事実上の大型帆船を建造する」という細則' },
+    railroad:        { clean: '東海道蒸気鉄道の原案', voc: 'オランダ技師設計の江戸―横浜間・試験短距離鉄道', patentFleet: '宿場町の組合と共同出資する東海道折衷鉄路', compromise: '「宿場町の茶屋を駅舎へ併設する」という共存細則' },
+    modern_law:      { clean: '大足高法典・近代司法の原案', voc: 'オランダ法典を翻訳した開港場限定の特例法', patentFleet: '吉宗公の足高の制を拡張した階級往来・折衷法典', compromise: '「武家の格式を残しつつ実務法廷は平等に裁く」という運用' },
+    public_school:   { clean: '全国公教育・寺子屋近代化の原案', voc: '長崎・江戸限定の蘭学伝習所拡張案', patentFleet: '既存寺子屋へ算術・理数を併設する緩やかな学制', compromise: '「農繁期は休校可とし既存の寺子屋師匠をそのまま任用する」細則' },
     treaty_revision: { clean: '不平等条約改正の原案', voc: 'オランダ領事と協議した関税部分改定案', patentFleet: '幕府の格式を保ちつつ関税のみ見直す折衷条約', compromise: '「格式を重んじつつ条文の実務部分は国際法へ書き換える」という折衷' }
   };
 
@@ -909,25 +1015,55 @@ const GameData = (() => {
         fixLabel: '💴 奇跡の無尽講・和式株式会社！'
       };
     }
-    if (canMiracle && policy.id === 'telegraph_clock' && (off.school === 'rangaku' || off.origin === 'merchant') && prevPhrase && (prevPhrase.includes('不定時法') || prevPhrase.includes('からくり時計') || prevPhrase.includes('太陰太陽暦'))) {
+    if (canMiracle && policy.id === 'telegraph_clock' && (off.school === 'rangaku' || off.school === 'eigaku' || off.school === 'futsugaku' || off.origin === 'merchant' || isKokuOrR2)) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』を汲み、` : '江戸の不定時法と西洋定時法の溝を埋めるべく、';
       return {
-        text: `「${prevPost}殿の『${prevPhrase}』を汲み、からくり儀右衛門（田中久重）流の“万年自鳴鐘（太陰太陽暦と24時間定時法を自動換算する超精密和時計）”と電信機を連動させました！ 朝廷も納得し江戸の時計が完全に同期しましたぞ！」`,
+        text: `「${lead}からくり儀右衛門（田中久重）流の“万年自鳴鐘（太陰太陽暦と24時間定時法を自動換算する超精密和時計）”と電信機を連動させました！ 朝廷も庶民も納得し江戸の時計が完全に同期しましたぞ！」`,
         phrase: '万年自鳴鐘×電信ハイブリッド同期',
         isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
         fixLabel: '⏰ 奇跡の万年自鳴鐘ハイブリッド！'
       };
     }
-    if (canMiracle && policy.id === 'lift_ship_ban' && (off.school === 'rangaku' || off.origin === 'tozama' || off.origin === 'merchant') && prevPhrase && (prevPhrase.includes('帆柱') || prevPhrase.includes('荷船') || prevPhrase.includes('合いの子'))) {
+    if (canMiracle && policy.id === 'lift_ship_ban' && (off.school === 'rangaku' || off.school === 'eigaku' || off.school === 'futsugaku' || off.origin === 'tozama' || off.origin === 'merchant')) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』の規制を逆手に取り、` : '既存の造船技術を最大限に活かし、';
       return {
-        text: `「${prevPost}殿の『${prevPhrase}』の規制を逆手に取り、国内最強の千石船（弁才船）の船腹へ蒸気外輪をボルトオンした“和洋折衷・蒸気北前船”を建造しました！ ……おや、日本近海の浅瀬でも爆速で走れますぞ！」`,
+        text: `「${lead}国内最強の千石船（弁才船）の船腹へ蒸気外輪をボルトオンした“和洋折衷・蒸気北前船”を建造しました！ ……おや、日本近海の浅瀬でも爆速で走れますぞ！」`,
         phrase: '和洋折衷・蒸気北前船団',
         isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
         fixLabel: '🚢 奇跡の蒸気北前船！'
       };
     }
-    if (canMiracle && policy.id === 'treaty_revision' && (off.school === 'kokugaku' || off.origin === 'kuge' || off.origin === 'fudai') && stepIndex >= 2 && prevPhrase && !prevWasClean) {
+    if (canMiracle && policy.id === 'railroad' && (off.origin === 'merchant' || off.school === 'rangaku' || off.school === 'eigaku' || off.school === 'shushi')) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』で揉める宿場町を味方につけるべく、` : '東海道五十三次の宿場町と共存すべく、';
       return {
-        text: `「${prevPost}殿の『${prevPhrase}』を大宝律令以来の“天下の公法”の理念へ翻訳し直して列強公使へ突きつけました！ ……おお、『極東に千年続く成文法帝国あり』と英仏公使が感服し、対等条約へ傾きましたぞ！」`,
+        text: `「${lead}宿場の旅籠と茶屋をそのまま“駅前旅館＆駅弁売店”へ転換させ、駕籠かき衆を駅員へ登用しました！ ……おお、反対していた宿場町が大賛成へひっくり返り、沿線景気が爆発しておりますぞ！」`,
+        phrase: '東海道五十三次・宿場駅前開発',
+        isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
+        fixLabel: '🚂 奇跡の東海道・宿場駅前開発！'
+      };
+    }
+    if (canMiracle && policy.id === 'modern_law' && (off.school === 'shushi' || isKokuOrR2 || off.origin === 'fudai' || off.origin === 'hatamoto')) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』の角を丸めるべく、` : '身分秩序を壊さずに実力抜擢と法の平等を叶えるべく、';
+      return {
+        text: `「${lead}吉宗公の『足高の制』を全階級へ拡張し、在任・功績中は家格を超えて登用できる“大足高の制”と大岡裁きの判例集を条文化しました！ ……おお、欧米公使が『極東に独自の高水準コモンローあり！』と驚嘆しておりますぞ！」`,
+        phrase: '拡張・足高の制×大岡裁き和風法典',
+        isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
+        fixLabel: '⚖ 奇跡の拡張・足高の制×大岡裁き！'
+      };
+    }
+    if (canMiracle && policy.id === 'public_school' && (off.school === 'shushi' || off.school === 'rangaku' || off.origin === 'merchant' || isKokuOrR2)) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』を現場へ馴染ませるべく、` : 'すでに世界最高水準の識字率を誇る江戸の寺子屋網を活かすべく、';
+      return {
+        text: `「${lead}全国の寺子屋と藩校へそのまま算術・理数・蘭学を接ぎ木した“寺子屋×蘭学塾ハイブリッド学制”を敷きました！ ……おや、わずか数年で庶民の理数水準が欧米列強を追い抜きつつありますぞ！」`,
+        phrase: '寺子屋×蘭学塾ハイブリッド学制',
+        isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
+        fixLabel: '🏫 奇跡の寺子屋ハイブリッド学制！'
+      };
+    }
+    if (canMiracle && policy.id === 'treaty_revision' && (off.school === 'kokugaku' || off.school === 'ritsuryo2' || off.origin === 'kuge' || off.origin === 'fudai')) {
+      const lead = prevPhrase ? `${prevPost}殿の『${prevPhrase}』を` : '我が国の近代法整備を';
+      return {
+        text: `「${lead}大宝律令以来の“天下の公法”の理念へ翻訳し直して列強公使へ突きつけました！ ……おお、『極東に千年続く成文法帝国あり』と英仏公使が感服し、対等条約へ傾きましたぞ！」`,
         phrase: '和魂洋才・大宝律令モダン憲章',
         isClean: true, distortAdjust: -(delta + 12), backlashDelta: 0,
         fixLabel: '📜 奇跡の律令モダン外交！'
@@ -974,6 +1110,18 @@ const GameData = (() => {
           fr: { text: `「${prevPost || '大老'}殿、フランス海軍大臣流の『横須賀官営ドック・鋼鉄装甲艦の国家独占建造』へ切り替えました！」`, phrase: '仏国式・官営装甲艦独占建造' },
           uk: { text: `「${prevPost || '大老'}殿、英国自由海運流に『民間武装商船・私掠船免許』を解禁し、太平洋の通商権を力ずくで奪いに行きます！」`, phrase: '英国式・民間武装商船＆私掠免許' }
         },
+        railroad: {
+          fr: { text: `「${prevPost || '大老'}殿、フランス帝国鉄道省流の『パリ一点集中型・中央直轄官営鉄路』として諸藩の分岐線を禁止しました！」`, phrase: '仏国式・中央直轄官営鉄路' },
+          uk: { text: `「${prevPost || '大老'}殿、英国鉄道バブル流に『民間鉄道会社へ運賃権と沿線開発権を丸投げ』し、ロンドン資本を呼び込みました！」`, phrase: '英国式・民間鉄道バブル投資線' }
+        },
+        modern_law: {
+          fr: { text: `「${prevPost || '大老'}殿、ナポレオン法典をそのまま日本語訳し、藩法も慣習法も一夜で全廃する中央集権法典を公布します！」`, phrase: '仏国式・ナポレオン法典直輸入' },
+          uk: { text: `「${prevPost || '大老'}殿、英国コモンロー＆マグナカルタ流に『大名・豪商の財産権を絶対視する陪審制裁判所』を新設しました！」`, phrase: '英国式・財産権絶対の陪審法廷' }
+        },
+        public_school: {
+          fr: { text: `「${prevPost || '大老'}殿、フランス文部省流に『全国すべての児童が同じ時刻に同じ教科書を開く中央統制学校』へ改組しました！」`, phrase: '仏国式・全国画一統制学校' },
+          uk: { text: `「${prevPost || '大老'}殿、英国パブリックスクール流に『名門寄宿舎エリートの養成校』を整備し、庶民教育は慈善事業へ任せました！」`, phrase: '英国式・名門寄宿舎エリート校' }
+        },
         treaty_revision: {
           fr: { text: `「${prevPost || '大老'}殿、フランス帝国と『対英牽制の秘密軍事同盟』を結び、外交を欧州パワーバランスへ直結させました！」`, phrase: '仏国式・対英牽制の秘密軍事同盟' },
           uk: { text: `「${prevPost || '大老'}殿、英国流の『極東自由貿易・無関税特区（香港モデル）』を逆提案し、関税を捨てて金融覇権を狙います！」`, phrase: '英国式・極東無関税特区（香港モデル）' }
@@ -1005,6 +1153,9 @@ const GameData = (() => {
         patent_law:      { text: `「${prevPost || '大老'}殿、ドイツ工業規格流の『重化学・兵器技術優先の国家特許庁』として再設計しました！」`, phrase: '独逸式・重工業優先の国家特許' },
         ezo_survey:      { text: `「${prevPost || '大老'}殿、プロイセン東方植民に倣い『譜代・奥羽諸藩による北方武装屯田領』として再編します！」`, phrase: '独逸式・北方武装屯田領' },
         lift_ship_ban:   { text: `「${prevPost || '大老'}殿、キール軍港モデルに倣い『重装甲・大艦巨砲主義の帝国艦隊法』として議会へ押し通します！」`, phrase: '独逸式・大艦巨砲の艦隊法' },
+        railroad:        { text: `「${prevPost || '大老'}殿、プロイセン参謀本部鉄道隊に倣い『有事の軍団輸送を最優先する戦略軍事幹線』として敷設します！」`, phrase: '独逸式・参謀本部戦略軍事鉄道' },
+        modern_law:      { text: `「${prevPost || '大老'}殿、プロイセン一般ラント法に倣い『身分秩序を法文化しつつ官僚の公正を保つ欽定法典』へ仕立てました！」`, phrase: '独逸式・身分秩序温存の欽定法典' },
+        public_school:   { text: `「${prevPost || '大老'}殿、プロイセン国民学校＆工業大学モデルに倣い『実科・工学・規律を徹底する富国強兵学制』を敷きます！」`, phrase: '独逸式・実科工学の規律学制' },
         treaty_revision: { text: `「${prevPost || '大老'}殿、ビスマルク流の『鉄血＆現実主義（レアルポリティーク）二国間条約』で列強の利害を分断します！」`, phrase: '独逸式・ビスマルク現実主義外交' }
       };
       const de = DE_STYLES[policy.id];
@@ -1384,8 +1535,8 @@ const GameData = (() => {
       id: 'satsuma_smuggle', minYear: 1847, nodeId: 'oniwaban',
       title: '【薩摩の暗躍】薩摩藩が琉球経由で英国の蒸気船・洋式銃を密貿易！',
       body: '御庭番の急報！ 薩摩藩が幕府の目を盗み、琉球王国を窓口にして英国商人から大量の近代兵器を買い付けています。',
-      choiceA: { label: 'A案：薩摩藩へ厳重抗議＆密輸品の没収を命じる（薩摩親幕-15・薩摩裏軍備-18 / 保守反発+8）' },
-      choiceB: { label: 'B案：今は刺激を避け、関税上納と引き換えに黙認（財政+70両 / 薩摩裏軍備+12）' },
+      choiceA: { label: 'A案：薩摩藩へ厳重抗議＆密輸品の没収を命じる（薩摩親幕-15・薩摩密輸軍備-18 / 保守反発+8）' },
+      choiceB: { label: 'B案：今は刺激を避け、関税上納と引き換えに黙認（財政+70両 / 薩摩密輸軍備+12）' },
       choiceC: { label: '🙈 放置：御庭番へ丸投げする（現担当者の能力・性格で自動処理！）' }
     },
     {
@@ -1400,7 +1551,7 @@ const GameData = (() => {
       id: 'choshu_shimonoseki', minYear: 1861, nodeId: 'roju_dom',
       title: '【長州の暴走】長州藩が下関海峡で外国商船へ無断砲撃！',
       body: '尊王攘夷に沸く長州藩が、幕府の命令を無視して英仏米蘭の商船へ砲撃を開始！ 列強艦隊が報復攻撃の構えを見せています！',
-      choiceA: { label: 'A案：幕府軍を動員し長州征伐を断行する（財政-90両 / 長州裏軍備-20・列強圧力-12・保守反発+10）' },
+      choiceA: { label: 'A案：幕府軍を動員し長州征伐を断行する（財政-90両 / 長州密輸軍備-20・列強圧力-12・保守反発+10）' },
       choiceB: { label: 'B案：幕府が列強へ賠償金100両を肩代わりして鎮静化（財政-100両 / 列強圧力-14・長州親幕-10）' },
       choiceC: { label: '🙈 放置：海防老中へ丸投げする（現担当者の能力・性格で自動処理！）' }
     },
@@ -1416,7 +1567,7 @@ const GameData = (() => {
       id: 'satcho_alliance', minYear: 1865, nodeId: 'ometsuke',
       title: '【薩長密約】御庭番が「薩摩・長州の秘密軍事同盟」の密書を傍受！',
       body: '犬猿の仲だった薩摩藩と長州藩が、英国の仲介で倒幕に向けた秘密同盟を結んだとの確証を掴みました！',
-      choiceA: { label: 'A案：諸藩・大名へ密書を公表し薩長を政治的に孤立させる（財政-60両 / 中立諸藩親幕+16・薩長裏軍備抑制）' },
+      choiceA: { label: 'A案：諸藩・大名へ密書を公表し薩長を政治的に孤立させる（財政-60両 / 中立諸藩親幕+16・薩長密輸軍備抑制）' },
       choiceB: { label: 'B案：江戸の薩摩・長州藩邸へ先制包囲を仕掛ける（江戸治安+12 / 保守反発+15・薩長親幕-18）' },
       choiceC: { label: '🙈 放置：大目付へ丸投げする（現担当者の能力・性格で自動処理！）' }
     }
