@@ -143,7 +143,7 @@ const GameOnline = (() => {
     const body = {
       action: 'submit',
       name: cleanName,
-      score: Math.max(0, Math.min(7000, Math.round(Number(payload.score) || 0))),
+      score: Math.max(0, Math.min(8500, Math.round(Number(payload.score) || 0))),
       rank: String(payload.rank || '').slice(0, 48),
       polity: String(payload.polity || '').slice(0, 48),
       year: Math.max(1840, Math.min(1870, Math.round(Number(payload.year) || 1840))),

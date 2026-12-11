@@ -14,7 +14,7 @@
   <meta name="twitter:description" content="現代の改革案が朱子学・国学・19世紀洋学の翻訳フィルターで曲解される『木のブランコ』幕末官僚SLG。ブラウザで即プレイ可能。" />
   <meta name="twitter:image" content="https://mor826.github.io/taisei_ringi/og-image.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='10' fill='%23991b1b' stroke='%23fca5a5' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='bold' text-anchor='middle' fill='%23ffffff' font-family='serif'%3E%E7%A8%9F%3C/text%3E%3C/svg%3E" />
-  <title>大政稟議 1840–1870 — 律令制OS延命シミュレーション (Ver 2.3)</title>
+  <title>大政稟議 1840–1870 — 律令制OS延命シミュレーション (Ver 2.4)</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -23,7 +23,7 @@
     <div class="brand">
       <span class="brand-seal">稟</span>
       <div>
-        <div class="brand-title">大政稟議 <span class="ver">1840–1870 v2.3</span></div>
+        <div class="brand-title">大政稟議 <span class="ver">1840–1870 v2.4</span> <span id="diffBadge" class="badge badge-bad hidden" style="margin-left:4px;font-size:10px;padding:1px 6px">🔥 激動</span></div>
         <div class="brand-sub">現代脳の大老 × 律令制OS（19世紀の組織図）</div>
       </div>
     </div>
@@ -161,8 +161,14 @@
         <li><strong>3派閥の推薦人事＆閻魔帳</strong>：組織図をクリックし、空席はいつでも3案推薦で無料補充できます（現職の交代は3年ごとの<strong>定期大評定［初回1843年］</strong>で解禁）。怪しい役人に貼った<strong>閻魔帳タグ</strong>は組織図と掛け合いログへリアルタイム反映されます。</li>
         <li><strong>桜田門外の変に注意</strong>：保守反発が臨界し、江戸市中の治安や庶民支持が崩れると暗殺され<strong>即ゲームオーバー＆架空バッドエンド歴史</strong>が生成されます。（※史実人物の年齢・登用時期は30年間へ凝縮するため一部脚色しています）</li>
       </ul>
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap">
+        <span style="font-size:12px;color:#cbd5e1;font-weight:700">難易度：</span>
+        <button id="btnDiffNormal" class="btn-ctrl active" style="padding:5px 12px">🏯 通常（史実バランス）</button>
+        <button id="btnDiffHard" class="btn-ctrl" style="padding:5px 12px;border-color:#dc2626;color:#fca5a5">🔥 ハード（幕末激動・薩長強化 / +800点）</button>
+      </div>
       <div class="modal-actions" style="gap:10px;flex-wrap:wrap">
         <button id="btnStartRanking" class="btn-secondary">🏆 歴代大老番付</button>
+        <button id="btnStartArchive" class="btn-secondary" style="border-color:#db2777;color:#fbcfe8" disabled>🔒 ？？？（隠し真エンド到達で解放）</button>
         <button id="btnResumeGame" class="btn-secondary hidden">▶ アイアンマン続きから再開</button>
         <button id="btnStartGame" class="btn-primary">大政開始（1840年1月・時計始動）</button>
       </div>
@@ -275,7 +281,24 @@
         <button id="btnCopyAarX" class="btn-secondary" style="border-color:#38bdf8;color:#7dd3fc">🐦 X(140字)用をコピー</button>
         <button id="btnCopyAar" class="btn-secondary">📋 スコア・偽歴史をコピー</button>
         <button id="btnCopyAarFull" class="btn-secondary">📜 表vs裏年表も込みでコピー</button>
+        <button id="btnBackToTitle" class="btn-secondary">🏠 タイトルへ戻る（難易度変更）</button>
         <button id="btnRestart" class="btn-primary">1840年からもう一度挑戦する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 律令2.0 隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』モーダル -->
+  <div id="archiveModal" class="modal-backdrop hidden" style="z-index:140">
+    <div class="modal-card council-card archive-paper-modal" style="max-width:880px">
+      <div class="modal-head">
+        <h2>📖 21世紀・律令2.0日本 社会科資料集 <span class="badge" style="background:#991b1b;color:#fff;margin-left:6px;font-size:10.5px">慶応百六十二年 文部省検定済</span></h2>
+        <button class="btn-close" data-close="archiveModal">✕</button>
+      </div>
+      <div id="archiveTabs" class="pane-tabs" style="padding:6px 14px;flex-wrap:wrap"></div>
+      <div id="archiveBody" class="modal-body archive-paper-body"></div>
+      <div class="modal-actions" style="gap:10px;flex-wrap:wrap">
+        <button id="btnPrintArchivePdf" class="btn-secondary" style="border-color:#991b1b;color:#7f1d1d;background:#fef2f2;font-weight:700">🖨 全8章をPDF保存 / 印刷</button>
+        <button class="btn-primary" data-close="archiveModal">閉じる</button>
       </div>
     </div>
   </div>
@@ -299,6 +322,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="js/data.js"></script>
+  <script src="js/archive.js"></script>
   <script src="js/portraits.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/online.js"></script>

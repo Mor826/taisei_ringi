@@ -583,3 +583,146 @@ canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
   font-size: 11px;
   color: #e2e8f0;
 }
+
+/* 律令2.0 社会科資料集：慶応百六十二年 検定済・生成り紙面テーマ */
+.archive-paper-modal {
+  background: #f5efe1 !important;
+  border: 2px solid #8c6d46 !important;
+  color: #1f2937 !important;
+}
+.archive-paper-modal .modal-head {
+  background: #ebe0c8;
+  border-bottom: 2px double #8c6d46;
+}
+.archive-paper-modal .modal-head h2 {
+  color: #3f1d0b;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.archive-paper-modal .btn-close {
+  color: #44403c;
+}
+.archive-paper-modal .pane-tabs {
+  background: #efe6d3;
+  border-bottom: 1px solid #c7b99e;
+}
+.archive-paper-modal .sub-tab {
+  color: #57534e;
+  background: transparent;
+}
+.archive-paper-modal .sub-tab.active {
+  color: #7c2d12;
+  background: #fcf9f0;
+  border-bottom: 2px solid #991b1b;
+  font-weight: 700;
+}
+.archive-paper-body {
+  background: #fcf9f0;
+  color: #1f2937;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.arch-chapter-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #7c2d12;
+  border-left: 5px solid #991b1b;
+  background: #f3ead8;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+}
+.arch-card {
+  border: 1px solid #d6cbb5;
+  background: #fffdf7;
+  border-radius: 5px;
+  padding: 11px 14px;
+  margin-bottom: 11px;
+}
+.arch-card-head {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1c1917;
+  border-bottom: 1px dashed #d6cbb5;
+  padding-bottom: 5px;
+  margin-bottom: 7px;
+}
+.arch-card ul, .arch-card ol {
+  margin: 4px 0 4px 20px;
+  padding: 0;
+}
+.arch-card li {
+  margin-bottom: 5px;
+}
+.arch-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.8px;
+  margin: 6px 0;
+}
+.arch-table th, .arch-table td {
+  border: 1px solid #c7b99e;
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+.arch-table th {
+  background: #efe6d3;
+  color: #44403c;
+  white-space: nowrap;
+}
+.arch-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.arch-box-good {
+  background: #ecfdf5;
+  border: 1px solid #10b981;
+  border-radius: 5px;
+  padding: 8px 10px;
+  color: #064e3b;
+}
+.arch-box-bad {
+  background: #fef2f2;
+  border: 1px solid #ef4444;
+  border-radius: 5px;
+  padding: 8px 10px;
+  color: #7f1d1d;
+}
+.arch-box-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.arch-note {
+  font-size: 11.5px;
+  color: #57534e;
+  margin-top: 6px;
+}
+.arch-quote {
+  font-style: italic;
+  background: #f5efe0;
+  border-left: 3px solid #991b1b;
+  padding: 6px 10px;
+  margin: 4px 0 8px;
+  color: #44403c;
+}
+.archive-paper-body code {
+  background: #efe6d3;
+  color: #7c2d12;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 11.5px;
+}
+.archive-colophon {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 2px double #8c6d46;
+  text-align: right;
+  font-size: 11.5px;
+  color: #57534e;
+}
+.archive-paper-modal .modal-actions {
+  background: #ebe0c8;
+  border-top: 1px solid #c7b99e;
+}

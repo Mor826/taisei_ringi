@@ -4,6 +4,8 @@
   let activeCenterTab = 'org';
   let activeRightTab = 'chatter';
   let activeCouncilTab = 'briefing';
+  let selectedDifficulty = 'normal';
+  let activeArchiveTab = 'history';
   let inboxUrgentOnly = false;
   let enmaSelectedId = null;
 
@@ -79,19 +81,56 @@
       document.querySelectorAll('.btn-ctrl.spd').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === spd));
     };
 
+    const syncDiffBtns = () => {
+      if ($('btnDiffNormal')) $('btnDiffNormal').classList.toggle('active', selectedDifficulty === 'normal');
+      if ($('btnDiffHard')) $('btnDiffHard').classList.toggle('active', selectedDifficulty === 'hard');
+    };
+    const syncArchiveUnlockBtn = () => {
+      const btn = $('btnStartArchive');
+      if (!btn) return;
+      let unlocked = false;
+      try { unlocked = localStorage.getItem('taisei_ringi_r2_unlocked') === '1'; } catch (e) {}
+      btn.disabled = !unlocked;
+      btn.textContent = unlocked ? '📖 21世紀・律令2.0資料集' : '🔒 ？？？（隠し真エンド到達で解放）';
+      btn.title = unlocked ? '律令v2.0隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』を開く' : 'ある隠し真エンドへ到達すると解放されます';
+    };
+    syncArchiveUnlockBtn();
+
+    if ($('btnDiffNormal')) $('btnDiffNormal').addEventListener('click', () => { selectedDifficulty = 'normal'; syncDiffBtns(); });
+    if ($('btnDiffHard')) $('btnDiffHard').addEventListener('click', () => { selectedDifficulty = 'hard'; syncDiffBtns(); });
+    if ($('btnStartArchive')) $('btnStartArchive').addEventListener('click', () => openArchiveModal('history'));
+    if ($('btnPrintArchivePdf')) {
+      $('btnPrintArchivePdf').addEventListener('click', () => {
+        if (window.RitsuryoArchive) {
+          const ok = RitsuryoArchive.openPrintablePdf();
+          if (!ok) showToast('⚠ ポップアップがブロックされました。ブラウザ設定で許可してからお試しください。');
+        }
+      });
+    }
+    if ($('btnBackToTitle')) {
+      $('btnBackToTitle').addEventListener('click', () => {
+        $('aarModal').classList.add('hidden');
+        syncArchiveUnlockBtn();
+        syncDiffBtns();
+        $('startOverlay').classList.remove('hidden');
+      });
+    }
+
     $('btnStartGame').addEventListener('click', () => {
       GameSim.clearIronman();
-      const s = GameSim.createInitialState();
+      const s = GameSim.createInitialState({ difficulty: selectedDifficulty });
       s.started = true;
       if (GameRender.resetViewCache) GameRender.resetViewCache();
       resetModalTrackers();
       syncSpeedBtns(s.speed);
       $('startOverlay').classList.add('hidden');
       if (window.GameAudio) { GameAudio.setBgmMode('edo'); GameAudio.playHyoshigi(); }
-      if (window.GameOnline) GameOnline.trackEvent('game_start', { mode: 'new' });
+      if (window.GameOnline) GameOnline.trackEvent('game_start', { mode: 'new', difficulty: selectedDifficulty });
       GameSim.startIntroTutorial();
       refreshAllUI();
-      showToast('1840年1月 大政開始！ まずは最初の方針を指示してみましょう。');
+      showToast(selectedDifficulty === 'hard'
+        ? '🔥 1840年1月【ハード：幕末激動】開始！ 薩長と列強の猛攻を凌ぎ切れ！'
+        : '1840年1月 大政開始！ まずは最初の方針を指示してみましょう。');
     });
 
     $('btnResumeGame').addEventListener('click', () => {
@@ -112,8 +151,10 @@
     });
 
     $('btnRestart').addEventListener('click', () => {
+      const prevDiff = GameSim.getState()?.difficulty || selectedDifficulty;
+      selectedDifficulty = prevDiff;
       GameSim.clearIronman();
-      const s = GameSim.createInitialState();
+      const s = GameSim.createInitialState({ difficulty: selectedDifficulty });
       s.started = true;
       if (GameRender.resetViewCache) GameRender.resetViewCache();
       resetModalTrackers();
@@ -177,14 +218,14 @@
     // キーボードショートカット（Escで補助モーダルを閉じる / Spaceでポーズ）
     window.addEventListener('keydown', e => {
       if (e.code === 'Escape') {
-        for (const mid of ['rankingModal', 'manualModal', 'recommendModal', 'enmaModal']) {
+        for (const mid of ['archiveModal', 'rankingModal', 'manualModal', 'recommendModal', 'enmaModal']) {
           const el = $(mid);
           if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); return; }
         }
         return;
       }
       if (e.code === 'Space' && !['TEXTAREA', 'INPUT', 'BUTTON', 'SELECT'].includes(e.target.tagName)) {
-        const anySubModal = ['rankingModal', 'manualModal', 'recommendModal', 'enmaModal'].some(id => $(id) && !$(id).classList.contains('hidden'));
+        const anySubModal = ['archiveModal', 'rankingModal', 'manualModal', 'recommendModal', 'enmaModal'].some(id => $(id) && !$(id).classList.contains('hidden'));
         const s = GameSim.getState();
         if (!anySubModal && s && s.started && !s.ended && !s.councilActive && !s.pendingDecision && !s.activePopup) {
           e.preventDefault();
@@ -380,6 +421,8 @@
     if (!s) return;
 
     $('dateDisplay').textContent = `${s.year}年 ${s.month}月`;
+    const diffBadge = $('diffBadge');
+    if (diffBadge) diffBadge.classList.toggle('hidden', s.difficulty !== 'hard');
 
     const os = GameData.OPEN_STATES[s.openState] || GameData.OPEN_STATES.sakoku;
     const badge = $('openStateBadge');
@@ -819,7 +862,7 @@
             let specLabel = '🔫 兵器(110両)';
             if (p.id === 'nl') specLabel = (s.dutchDebtKnown && !s.dutchBondBought) ? '💴 蘭国債引受(180両・電信&大船解禁!)' : `📚 蘭書買付(${s.openState === 'uraga_nl' ? 55 : 80}両)`;
             else if (p.id === 'us') specLabel = '🔫 型落ち即買(100両)';
-            else if (p.id === 'fr') specLabel = '💰 仏借款+120両(英圧↑)';
+            else if (p.id === 'fr') specLabel = '💰 仏借款+90両(英圧↑)';
             else if (p.id === 'uk') specLabel = '🎩 議会工作(90両)';
             else if (p.id === 'ru') specLabel = '🧭 北方交渉(80両)';
             else if (p.id === 'qing') specLabel = s.dutchDebtKnown ? '🐉 唐船通商(50両)' : '🐉 唐船情報収集(50両)';
@@ -880,7 +923,7 @@
                 <div class="card">
                   <div class="card-title">
                     <span>${d.name}</span>
-                    <span class="badge ${d.loyalty >= 60 ? 'badge-ok' : (d.loyalty < 35 ? 'badge-bad' : 'badge-warn')}">親幕 ${Math.round(d.loyalty)}%</span>
+                    <span class="badge ${d.loyalty >= 60 ? 'badge-ok' : (d.loyalty < 35 ? 'badge-bad' : 'badge-warn')}">親幕 ${Math.round(d.loyalty)}%${(typeof d.maxLoyalty === 'number' && d.maxLoyalty < 100) ? ` (上限${d.maxLoyalty}%)` : ''}</span>
                   </div>
                   <div class="card-meta" style="margin-top:4px">
                     <span>石高: ${d.koku}万石</span>
@@ -1783,6 +1826,41 @@
     $('popupModal').classList.remove('hidden');
   }
 
+  // === モーダル⑤-B：律令2.0 隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』 ===
+  function openArchiveModal(tabId) {
+    const modal = $('archiveModal');
+    const tabsEl = $('archiveTabs');
+    const bodyEl = $('archiveBody');
+    const chapters = (window.RitsuryoArchive && RitsuryoArchive.CHAPTERS) || [];
+    if (!modal || !tabsEl || !bodyEl || !chapters) return;
+    if (tabId) activeArchiveTab = tabId;
+    const cur = chapters.find(c => c.id === activeArchiveTab) || chapters[0];
+    activeArchiveTab = cur.id;
+
+    tabsEl.innerHTML = chapters.map(c =>
+      `<button class="sub-tab ${c.id === activeArchiveTab ? 'active' : ''}" data-arch-tab="${c.id}">${c.tab}</button>`
+    ).join('');
+    tabsEl.querySelectorAll('[data-arch-tab]').forEach(btn => {
+      btn.addEventListener('click', () => openArchiveModal(btn.dataset.archTab));
+    });
+
+    const editionNote = (window.RitsuryoArchive && RitsuryoArchive.EDITION_NOTE) || '慶応百六十二年 文部省（大学寮）検定済';
+    bodyEl.innerHTML = `
+      <div class="arch-chapter-title">${cur.title}</div>
+      ${cur.cards.map(card => `
+        <div class="arch-card">
+          <div class="arch-card-head">${card.head}</div>
+          <div>${card.body}</div>
+        </div>
+      `).join('')}
+      <div class="archive-colophon">
+        <div><strong>${editionNote}</strong></div>
+        <div>発行：正京・平安京 文部省大学寮出版局 ／ 印刷：東京・江戸 駅逓寮印刷所</div>
+      </div>
+    `;
+    modal.classList.remove('hidden');
+  }
+
   // === モーダル⑥：オンライン歴代大老番付 ===
   async function openRankingModal(isRefresh = false) {
     const modal = $('rankingModal');
@@ -1926,6 +2004,14 @@
       </div>
     `;
 
+    if (s.ritsuryoV2Adopted) {
+      try { localStorage.setItem('taisei_ringi_r2_unlocked', '1'); } catch (e) {}
+    }
+
+    const r2ArchiveBtnHtml = s.ritsuryoV2Adopted
+      ? `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-primary" style="background:#be185d;border-color:#f472b6">📖 隠し真エンド特典：『21世紀・律令2.0日本 社会科資料集』を読む</button></div>`
+      : '';
+
     $('aarBody').innerHTML = `
       <div class="card" style="border-color:${polity.color};background:#121826;margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
@@ -1935,6 +2021,7 @@
         <div style="font-size:19px;font-weight:700;color:#fde68a;margin-bottom:4px">🏛 ${polity.name}</div>
         <div style="font-size:12px;color:#cbd5e1">${s.endReason}</div>
         <div style="font-size:13px;color:#34d399;font-weight:700;margin-top:6px">称号：${sc.rank}</div>
+        ${r2ArchiveBtnHtml}
       </div>
 
       ${rankingBoxHtml}
@@ -1959,6 +2046,11 @@
       </table>
     `;
     $('aarModal').classList.remove('hidden');
+
+    const btnAarOpenArchive = $('btnAarOpenArchive');
+    if (btnAarOpenArchive) {
+      btnAarOpenArchive.onclick = () => openArchiveModal('history');
+    }
 
     const btnAarViewRanking = $('btnAarViewRanking');
     if (btnAarViewRanking) {

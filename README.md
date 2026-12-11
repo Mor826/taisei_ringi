@@ -1,4 +1,4 @@
-# 大政稟議 1840–1870（Ver 2.3）
+# 大政稟議 1840–1870（Ver 2.4）
 
 > **「1000年モノの律令制OSをクラッシュさせず、近代国家OSへマイグレーションせよ。」**
 
@@ -26,7 +26,7 @@
 本プロジェクトは静的ファイルのみで構成されているため、以下のいずれの方法でも即座に公開できます。
 
 - **itch.io（HTML5ゲーム）**
-  - `taisei-ringi-v2.2-release.zip` をそのままアップロードし、「This file will be played in the browser」にチェックを入れて公開してください（ZIP直下に `index.html` を配置済み）。
+  - `taisei-ringi-v2.4-release.zip` をそのままアップロードし、「This file will be played in the browser」にチェックを入れて公開してください（ZIP直下に `index.html` を配置済み）。
 - **Netlify Drop / Cloudflare Pages**
   - 本フォルダ（またはZIP）をそのままドラッグ＆ドロップするだけで公開URLが発行されます。
 - **GitHub Pages**

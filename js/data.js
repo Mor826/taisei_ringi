@@ -1609,6 +1609,8 @@ const GameData = (() => {
     return picked.slice(0, 5);
   }
 
+  // ※ 律令v2.0 隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』は js/archive.js (RitsuryoArchive) へ完全一本化済み
+
   return {
     OPEN_STATES, PERCEPTION_LEVELS, DOC_TYPES, ORIGINS, SCHOOLS, PRIVATE_FACTIONS,
     INITIAL_NODES, BYPASS_NODES, INITIAL_OFFICIALS, POLICIES, ADMIN_ACTIONS,

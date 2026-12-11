@@ -7,7 +7,8 @@ const GameSim = (() => {
   let policyRunSeq = 1;
   let chatterSeq = 1;
 
-  function createInitialState() {
+  function createInitialState(opts = {}) {
+    const isHard = !!(opts && opts.difficulty === 'hard');
     packetSeq = 1; inboxSeq = 1; policyRunSeq = 1; chatterSeq = 1;
 
     const nodes = GameData.INITIAL_NODES.map(n => ({
@@ -32,7 +33,14 @@ const GameSim = (() => {
     });
 
     const powers = GameData.INITIAL_POWERS.map(p => ({ ...p }));
-    const domains = GameData.INITIAL_DOMAINS.map(d => ({ ...d, spyActive: false, spyLevel: 0 }));
+    const domains = GameData.INITIAL_DOMAINS.map(d => {
+      const dom = { ...d, spyActive: false, spyLevel: 0, maxLoyalty: 100 };
+      if (isHard && (dom.id === 'satsuma' || dom.id === 'choshu')) {
+        dom.hiddenArmy += 15;
+        dom.hiddenCash += 40;
+      }
+      return dom;
+    });
 
     const policyTech = {};
     for (const p of GameData.POLICIES) {
@@ -44,6 +52,7 @@ const GameSim = (() => {
 
     state = {
       version: 2,
+      difficulty: isHard ? 'hard' : 'normal',
       recSeq: 1,
       started: false,
       ended: false,
@@ -51,6 +60,7 @@ const GameSim = (() => {
       isOverthrown: false,
       boshinWar: false,
       boshinWon: false,
+      tobaFushimiWon: false,
       boshinGraceMonths: 0,
       bloodlessSurrender: false,
       seppukuNames: [],
@@ -217,6 +227,9 @@ const GameSim = (() => {
       if (!Array.isArray(state.pendingDecisionQueue)) state.pendingDecisionQueue = [];
       if (!state.westernInfluence) state.westernInfluence = { uk: 50, fr: 50 };
       if (typeof state.gosankeBonusClaimed !== 'boolean') state.gosankeBonusClaimed = (state.governanceMode === 'gosanke');
+      if (typeof state.difficulty !== 'string') state.difficulty = 'normal';
+      if (typeof state.tobaFushimiWon !== 'boolean') state.tobaFushimiWon = false;
+      (state.domains || []).forEach(d => { if (typeof d.maxLoyalty !== 'number') d.maxLoyalty = 100; });
       if (typeof state.telegraphFull !== 'boolean') state.telegraphFull = (state.completedPolicies?.telegraph_clock === 'success');
       if (typeof state.railroadBuilt !== 'boolean') state.railroadBuilt = (state.completedPolicies?.railroad === 'success');
       if (typeof state.modernLawBuilt !== 'boolean') state.modernLawBuilt = (state.completedPolicies?.modern_law === 'success' || state.completedPolicies?.modern_law === 'half');
@@ -1043,13 +1056,23 @@ const GameSim = (() => {
             label: cleanLabel || dec.resultTitle,
             year: state.year
           });
+          // 鎖国中に1個目の江戸ウルトラCを達成した際の微かな予兆ログ
+          if (state.openState !== 'unequal' && state.openState !== 'equal' && state.miraclePolicies.length === 1) {
+            pushInbox({
+              category: 'reform', priority: 'normal',
+              title: '【城内の囁き】和風ローカライズ改革への注目',
+              summary: `『${cleanLabel || dec.resultTitle}』の成功を受け、城内で「西洋の猿真似より、古来の知恵を活かした方が上手く回るのでは？」という声が上がり始めました。御簾の奥の上様も関心を寄せているようです……（鎖国中に和風奇跡をもう1件達成すると？）。`,
+              body: '和風ローカライズ奇跡は開国時点での達成数が2件以上になると、開国後の特別な御前問答に繋がります。'
+            });
+          }
         }
       }
 
       const effectDesc = applyPolicyEffect(dec.policyId, dec.grade);
       const badge = dec.grade === 'success' ? '✅ 意図通り' : (dec.grade === 'half' ? '⚠ 19C曲解' : '💥 木のブランコ');
-      state.policyReports.unshift({ ...dec, year: state.year, month: state.month, effectDesc });
-      addDualLog(`法度『${dec.resultTitle}』を正式施行。`, `元案『${dec.policyName}』が歪み${dec.distortion}で${badge}化。${effectDesc}`);
+      const dispDistort = Math.max(0, dec.distortion);
+      state.policyReports.unshift({ ...dec, distortion: dispDistort, year: state.year, month: state.month, effectDesc });
+      addDualLog(`法度『${dec.resultTitle}』を正式施行。`, `元案『${dec.policyName}』が歪み${dispDistort}で${badge}化。${effectDesc}`);
       pushInbox({ category: 'blanco', priority: dec.grade === 'fail' ? 'urgent' : 'normal', title: `【施行】${badge} → 『${dec.resultTitle}』`, summary: effectDesc, body: effectDesc, reportId: dec.id, urgent: dec.grade === 'fail' });
       if (window.GameAudio) { dec.grade === 'success' ? GameAudio.playSuccess() : GameAudio.playWarning(); }
     }
@@ -1423,16 +1446,27 @@ const GameSim = (() => {
     return { ok: true, msg: msg + meddleNote };
   }
 
+  // 藩の親幕度を増減する共通ヘルパー（摘発による親幕上限 maxLoyalty を常に尊重）
+  function addDomainLoyalty(dom, delta) {
+    if (!dom) return;
+    const cap = typeof dom.maxLoyalty === 'number' ? dom.maxLoyalty : 100;
+    dom.loyalty = Math.max(0, Math.min(cap, dom.loyalty + delta));
+  }
+
   function lobbyDomain(domainId) {
     const cdKey = `lobby_${domainId}`;
     if ((state.cooldowns[cdKey] || 0) > 0) return { ok: false, msg: `工作準備中（あと${state.cooldowns[cdKey]}ヶ月）` };
     const dom = state.domains.find(d => d.id === domainId);
     if (!dom || !canAfford(60)) return { ok: false, msg: '資金不足（60両）' };
+    const cap = typeof dom.maxLoyalty === 'number' ? dom.maxLoyalty : 100;
+    if (dom.loyalty >= cap) {
+      return { ok: false, msg: `${dom.name}の親幕度は上限（${cap}%）に達しています${cap < 100 ? '（過去の摘発による遺恨が残っています）' : ''}` };
+    }
     spendMoney(60); state.cooldowns[cdKey] = 4;
     const gain = (dom.group === 'neutral' || dom.group === 'gosanke') ? 15 : 7;
-    dom.loyalty = Math.min(100, dom.loyalty + gain);
+    addDomainLoyalty(dom, gain);
     if (window.GameAudio) GameAudio.playStamp();
-    return { ok: true, msg: `${dom.name}への多数派工作成功（親幕+${gain}%）` };
+    return { ok: true, msg: `${dom.name}への多数派工作成功（親幕+${gain}%${cap < 100 ? ` / 上限${cap}%` : ''}）` };
   }
 
   function toggleSpyNetwork(domainId) {
@@ -1459,13 +1493,14 @@ const GameSim = (() => {
     d.hiddenArmy = Math.max(10, Math.round(d.hiddenArmy * 0.75));
     d.hiddenCash = Math.max(0, Math.round(d.hiddenCash * 0.7));
     d.lieLevel = Math.max(5, d.lieLevel - 40);
-    d.loyalty = Math.max(0, d.loyalty - 12);
+    d.maxLoyalty = Math.max(20, (typeof d.maxLoyalty === 'number' ? d.maxLoyalty : 100) - 15);
+    d.loyalty = Math.min(d.maxLoyalty, Math.max(0, d.loyalty - 12));
     state.backlash = Math.min(100, state.backlash + 4);
     state.cooldowns[cdKey] = 18;
     addMoney(60);
-    addDualLog(`${d.name}の密貿易・不正軍備を御庭番が摘発、過料60両を徴収。`, `${d.name}の密輸軍備を25%没収し痛打を与えたが、面目を潰された藩は激怒（親幕-12・反発+4）。潜入網も露見し再潜入が必要に！`);
+    addDualLog(`${d.name}の密貿易・不正軍備を御庭番が摘発、過料60両を徴収。`, `${d.name}の密輸軍備を25%没収し痛打を与えたが、面目を潰された藩は激怒し深い遺恨が残った（親幕-12・親幕上限→${d.maxLoyalty}%・反発+4）。潜入網も露見！`);
     if (window.GameAudio) GameAudio.playSuccess();
-    return { ok: true, msg: `${d.name}の不正を摘発！ 密輸軍備を没収＆過料+60両（親幕-12・反発+4・再潜入必要）` };
+    return { ok: true, msg: `${d.name}の不正を摘発！ 軍備没収＆過料+60両（親幕-12 / 上限→${d.maxLoyalty}%・反発+4）` };
   }
 
   function setBudget(key, val) { if (state.budget[key] !== undefined) state.budget[key] = Math.max(0, Math.min(100, Number(val))); }
@@ -1580,7 +1615,7 @@ const GameSim = (() => {
       } else if (pid === 'prop_court_gift') {
         state.backlash = Math.max(0, state.backlash - 14); state.court.upper = Math.min(100, state.court.upper + 12); state.sonnoSpread = Math.max(0, state.sonnoSpread - 8);
       } else if (pid === 'prop_sankin_ease') {
-        state.domains.forEach(d => { d.loyalty = Math.min(100, d.loyalty + 10); }); state.backlash = Math.max(0, state.backlash - 6);
+        state.domains.forEach(d => { const cap = typeof d.maxLoyalty === 'number' ? d.maxLoyalty : 100; d.loyalty = Math.min(cap, d.loyalty + 10); }); state.backlash = Math.max(0, state.backlash - 6);
       } else if (pid === 'prop_edo_sweep') {
         state.edoSecurity = Math.min(100, state.edoSecurity + 20); state.backlash = Math.max(0, state.backlash - 6);
       } else if (pid === 'prop_flood_work') {
@@ -1860,7 +1895,7 @@ const GameSim = (() => {
     const yellowSos = state.nodes.find(n => !n.overloaded && n.capacity > 0 && (n.processed / n.capacity >= 0.8 || n.queue > 0) && n.parent && getOfficialAt(n.id) && getOfficialAt(n.parent) && !(state.cooldowns[`sos_${n.id}`] > 0));
     const kokugakuOff = active.find(o => o.school === 'kokugaku');
     const kokugakuSage = (state.openState === 'unequal' || state.openState === 'equal')
-      ? active.find(o => o.school === 'kokugaku' && o.hidden.skill >= 8 && o.hidden.greed <= 3)
+      ? active.find(o => o.school === 'kokugaku' && o.hidden.skill >= 7 && o.hidden.greed <= 4)
       : null;
     const ritsuryo2List = active.filter(o => o.school === 'ritsuryo2');
     const ritsuryo2Off = ritsuryo2List[0] || null;
@@ -2456,14 +2491,15 @@ const GameSim = (() => {
                 if (!off) return '【丸投げ失敗】箱館奉行が空席だったため、開拓計画は雪に埋もれて立ち消えになった…。';
                 const h = off.hidden;
                 if (h.skill >= 7 && h.greed <= 5) {
-                  if (sendai) { sendai.loyalty = Math.min(100, sendai.loyalty + 16); sendai.hiddenArmy += 8; }
+                  if (sendai) { addDomainLoyalty(sendai, 16); sendai.hiddenArmy += 8; }
                   s.realProduction += 60;
                   return `【丸投げ大成功！】有能な${off.name}（箱館奉行）が伊達家と巧みに協定を結び、ノーコストで蝦夷開拓と仙台藩の親幕化を達成した！`;
                 } else if (h.greed >= 7 && h.skill >= 7) {
                   addMoney(45);
-                  if (sat) { sat.hiddenCash = Math.max(0, sat.hiddenCash - 30); sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 6); }
-                  if (uk) uk.pressure = Math.max(5, uk.pressure - 6);
-                  return `【悪徳外交の凄腕！】${off.name}（${post}）が「俺のシノギに薩英が勝手に手を組むな！」と賠償仲介の利ざやを双方から巻き上げつつ密約を潰した！（幕府+45両・薩摩軍備-6・英圧力-6！）`;
+                  const ru = s.powers.find(p => p.id === 'ru');
+                  if (ru) ru.pressure = Math.max(5, ru.pressure - 10);
+                  if (sendai) addDomainLoyalty(sendai, 6);
+                  return `【毒をもって毒を制す！】${off.name}（箱館奉行）が「北方の利権を露助に渡すか！」とロシア密漁船と場所請負商人から法外な関税を巻き上げた！（幕府+45両・露圧力-10・仙台親幕+6！）`;
                 } else if (h.greed >= 7) {
                   addMoney(40);
                   if (sendai) sendai.loyalty = Math.max(10, sendai.loyalty - 8);
@@ -2752,7 +2788,7 @@ const GameSim = (() => {
             state.activePopup = { id: ev.id, title: ev.title, body: ev.body, choices };
             if (window.GameAudio) GameAudio.playAlert();
           } else if (ev.id === 'satcho_alliance') {
-            choices.push({ label: ev.choiceA.label, apply: (s) => { spendMoney(60); s.domains.forEach(d => { if (d.group === 'neutral' || d.group === 'others') d.loyalty = Math.min(100, d.loyalty + 16); }); return '薩長密約を天下へ公表し、中立大藩を幕府側へ引き寄せた！'; } });
+            choices.push({ label: ev.choiceA.label, apply: (s) => { spendMoney(60); s.domains.forEach(d => { if (d.group === 'neutral' || d.group === 'others') addDomainLoyalty(d, 16); if (d.id === 'satsuma' || d.id === 'choshu') d.hiddenArmy = Math.max(10, d.hiddenArmy - 10); }); return '薩長密約を天下へ公表し、中立大藩を幕府側へ引き寄せつつ薩長の軍備増強を牽制した！'; } });
             choices.push({ label: ev.choiceB.label, apply: (s) => { s.edoSecurity = Math.min(100, s.edoSecurity + 12); s.backlash = Math.min(100, s.backlash + 15); s.domains.forEach(d => { if (d.id === 'satsuma' || d.id === 'choshu') d.loyalty = Math.max(5, d.loyalty - 18); }); return '江戸の薩長藩邸を先制包囲！ 江戸の治安は保ったが倒幕派との全面対決が迫る！'; } });
           } else {
             // ooku_demand（大奥増額要求）にも担当バイアス2案＋大老独断を横展開！
@@ -3160,7 +3196,7 @@ const GameSim = (() => {
         addDualLog(`${p.name}公使館より外交書簡が到着。`, `${p.name}が日本に対する国際認識を【${lv.label}】へ引き上げた！`);
       }
       if (p.id === 'uk' || p.id === 'us' || p.id === 'ru' || (p.id === 'fr' && state.openState !== 'sakoku')) {
-        const mult = GameData.PERCEPTION_LEVELS[p.perceptionIdx].pressureMult;
+        const mult = GameData.PERCEPTION_LEVELS[p.perceptionIdx].pressureMult * (state.difficulty === 'hard' ? 1.3 : 1.0);
         const basePush = (p.id === 'uk' || p.id === 'ru') ? 0.08 : (p.id === 'us' && state.year >= 1848 ? 0.12 : 0);
         const push = ((p.military - p.parliament) * 0.014 + basePush + (domOver && state.blackShipsArrived ? 1.2 : 0)) * mult;
         const deter = (army.effectivePower * 0.0065) + (state.builtBypasses.gaikoku ? 0.4 : 0) + (p.id === 'ru' && state.ezoSurveyed ? 0.8 : 0) + (p.id === 'ru' && state.builtBypasses.hakodate ? 0.9 : 0);
@@ -3172,44 +3208,52 @@ const GameSim = (() => {
     }
 
     // ★列強圧力（60%/80%）と京都朝廷・国内攘夷パニックの連動！
+    const hardMult = state.difficulty === 'hard' ? 1.3 : 1.0;
     if (maxPressure >= 80) {
-      state.court.lower = Math.min(100, state.court.lower + 2.2);
-      state.backlash = Math.min(100, state.backlash + 1.4);
-      state.sonnoSpread = Math.min(100, state.sonnoSpread + 0.8);
+      state.court.lower = Math.min(100, state.court.lower + 2.2 * hardMult);
+      state.backlash = Math.min(100, state.backlash + 1.4 * hardMult);
+      state.sonnoSpread = Math.min(100, state.sonnoSpread + 0.8 * hardMult);
       state.ricePrice = Math.min(2.90, state.ricePrice + 0.025);
     } else if (maxPressure >= 60) {
-      state.court.lower = Math.min(100, state.court.lower + 1.0);
-      state.backlash = Math.min(100, state.backlash + 0.7);
+      state.court.lower = Math.min(100, state.court.lower + 1.0 * hardMult);
+      state.backlash = Math.min(100, state.backlash + 0.7 * hardMult);
       state.ricePrice = Math.min(2.90, state.ricePrice + 0.012);
     } else if (maxPressure < 35) {
       state.court.upper = Math.min(100, state.court.upper + 0.4);
       state.court.lower = Math.max(10, state.court.lower - 0.3);
     }
 
-    // 諸藩＆実質制御率（薩長の隠し資金が毎年の裏軍備へ転化！）
+    // 諸藩＆実質制御率（薩長の隠し資金が毎年の密輸軍備へ転化！ ハードモードでは年2回・1.6倍ペース！）
+    const isHard = state.difficulty === 'hard';
     let totalKoku = 400, ctrlKoku = 400;
     for (const d of state.domains) {
+      const cap = typeof d.maxLoyalty === 'number' ? d.maxLoyalty : 100;
       totalKoku += d.koku;
-      if (d.group === 'others') d.loyalty = Math.max(10, Math.min(95, d.loyalty + (state.commonerMood - 55) * 0.05));
-      if ((d.id === 'satsuma' || d.id === 'choshu') && state.month === 6 && d.loyalty < 45) {
-        if (state.year >= 1858) d.hiddenCash = Math.min(300, d.hiddenCash + 18); // 開国後の密貿易・英国支援で裏資金補充！
-        if (d.hiddenCash >= 30) { d.hiddenCash -= 20; d.hiddenArmy += 5; }
+      if (d.group === 'others') d.loyalty = Math.max(10, Math.min(Math.min(95, cap), d.loyalty + (state.commonerMood - 55) * 0.05));
+      const rebelTickMonth = isHard ? (state.month === 6 || state.month === 12) : (state.month === 6);
+      const rebelLoyaltyThresh = isHard ? 55 : 45;
+      if ((d.id === 'satsuma' || d.id === 'choshu') && rebelTickMonth && d.loyalty < rebelLoyaltyThresh) {
+        if (state.year >= 1856 || (isHard && state.year >= 1850)) d.hiddenCash = Math.min(350, d.hiddenCash + (isHard ? 28 : 18));
+        if (d.hiddenCash >= 25) { d.hiddenCash -= 20; d.hiddenArmy += (isHard ? 8 : 5); }
       }
       if ((d.id === 'aizu' || d.id === 'gosanke_d') && state.month === 6 && d.loyalty >= 60 && d.hiddenCash >= 40) {
         d.hiddenCash -= 15; d.hiddenArmy += 2;
       }
+      if (d.loyalty > cap) d.loyalty = cap;
       ctrlKoku += d.koku * (d.loyalty / 100);
     }
     state.controlRate = Math.round((ctrlKoku / totalKoku) * 100);
 
-    // ★1866年以降の薩長倒幕クライマックス『鳥羽・伏見の戦い』！（裏軍備が幕府実戦力を上回ると挙兵！）
+    // ★1866年以降の薩長倒幕クライマックス『鳥羽・伏見の戦い』！（ハードモードでは挙兵ラインが大幅上昇！）
     if (state.year >= 1866 && !state.triggeredPopups.toba_fushimi && !state.activePopup && !state.councilActive && !state.pendingDecision) {
       const sat = state.domains.find(d => d.id === 'satsuma');
       const cho = state.domains.find(d => d.id === 'choshu');
       const aizu = state.domains.find(d => d.id === 'aizu');
       const rebelArmy = (sat ? sat.hiddenArmy : 0) + (cho ? cho.hiddenArmy : 0);
       const avgLoyalty = ((sat ? sat.loyalty : 50) + (cho ? cho.loyalty : 50)) / 2;
-      if (rebelArmy > army.effectivePower && avgLoyalty < 38) {
+      const rebelPowerThresh = isHard ? army.effectivePower * 0.85 : army.effectivePower;
+      const rebelLoyaltyMax = isHard ? 48 : 38;
+      if (rebelArmy > rebelPowerThresh && avgLoyalty < rebelLoyaltyMax) {
         state.triggeredPopups.toba_fushimi = true;
         const gosankeD = state.domains.find(d => d.id === 'gosanke_d');
         const aizuPower = aizu ? Math.round(aizu.hiddenArmy * 0.45 + aizu.loyalty * 0.12) : 15;
@@ -3228,9 +3272,10 @@ const GameSim = (() => {
               label: `⚔ 幕府軍＋会津藩で正面迎撃する（幕府戦力 ${bakufuTotal} vs 薩長 ${rebelArmy}）`,
               apply: (s) => {
                 if (bakufuTotal >= rebelArmy) {
-                  if (sat) { sat.hiddenArmy = 15; sat.loyalty = 55; }
-                  if (cho) { cho.hiddenArmy = 15; cho.loyalty = 55; }
-                  return '【鳥羽・伏見の大勝利！】幕府洋式軍が薩長連合軍を撃破！ 倒幕の野望を粉砕した！';
+                  s.tobaFushimiWon = true;
+                  if (sat) { sat.hiddenArmy = 15; addDomainLoyalty(sat, 15); }
+                  if (cho) { cho.hiddenArmy = 15; addDomainLoyalty(cho, 15); }
+                  return '【鳥羽・伏見の大勝利！】幕府洋式軍が薩長連合軍を撃破！ 倒幕の野望を粉砕した！（スコア+300点ボーナス！）';
                 } else {
                   s.boshinWar = true;
                   s.boshinGraceMonths = 8; // 8ヶ月後に江戸城決戦（戊辰戦争クライマックス）！
@@ -3247,8 +3292,16 @@ const GameSim = (() => {
                 : '💰 緊急賠償・大幅譲歩で休戦を買い取る（財政-200両・実質制御率低下）',
               apply: (s) => {
                 if (s.governanceMode === 'diet') {
-                  if (sat) sat.loyalty = 52;
-                  if (cho) cho.loyalty = 52;
+                  const neutrals = s.domains.filter(d => d.group === 'neutral' || d.group === 'others');
+                  const avgNeutral = neutrals.length ? neutrals.reduce((sum, d) => sum + d.loyalty, 0) / neutrals.length : 50;
+                  if (s.difficulty === 'hard' && (avgNeutral < 55 || s.controlRate < 55)) {
+                    s.boshinWar = true;
+                    s.boshinGraceMonths = 8;
+                    s.backlash = Math.min(100, s.backlash + 14);
+                    return '【ハード激動：議会決裂！】中立諸藩の結束（平均親幕55%・制御率55%）が足りず、薩長が大名議会を蹴って強行挙兵した！ 8ヶ月後の江戸城決戦へ備えよ！';
+                  }
+                  if (sat) addDomainLoyalty(sat, 15);
+                  if (cho) addDomainLoyalty(cho, 15);
                   return '大名議会の圧倒的正統性により諸藩が幕府側へ結集！ 薩長は孤立し内戦を回避した！';
                 } else {
                   spendMoney(200);
@@ -3480,14 +3533,22 @@ const GameSim = (() => {
       punchlines.push('なお、21世紀の現在に至っても東海道新幹線の各駅は五十三次の宿場名で呼ばれ、車内販売の駅弁と茶汲みは国指定の伝統芸能になっている。');
     }
     if (mIds.has('modern_law')) {
-      punchlines.push('なお、21世紀の現在に至っても日本の公務員や企業役員の役職手当は『足高（たしだか）』と呼ばれており、退任すると元の石高に戻る伝統が生きている。');
+      punchlines.push('なお、大足高法典は21世紀の現在も原文のまま有効だが、江戸据え置きレートの家禄はインフレで価値が低下し、今日では祖霊を祭る義務に対するフードチケット程度の位置づけとなっている。');
     }
     if (mIds.has('public_school')) {
-      punchlines.push('なお、21世紀の現在に至っても日本の小中学校の正式名称は『寺子屋』であり、世界最高水準の理数教育が畳敷きの教室で行われている。');
+      punchlines.push('なお、21世紀の現在に至っても日本の小中学校の正式名称は『寺子屋』であり、担任の住職・和尚が読み書きそろばんを認めれば修業年数不定で卒業できる。');
+    }
+    if (state.ritsuryoV2Adopted) {
+      const r2BonusOchi = [
+        'また、冠位十二階は21世紀の現在も中央官庁の国家公務員のネクタイ色規定として生きており、廃刀令の代わりに旧武家へ与えられた大型タイピンの細目が今も銃刀法に残っている。',
+        'また、21世紀の大企業には公的官位と社内職位を調整する『典礼奉行（宴会部長）』が公式に存在し、席次表の作成は高度専門職として裁量労働制のモデルケースに挙げられている。',
+        'また、律令2.0発布と同時に『後宮十二司』が復活して女性が勅任官へ任官されたため、21世紀の今も宮廷席次では中央省庁の課長級（奏任官）より上位に位置づけられている。'
+      ];
+      punchlines.push(r2BonusOchi[(state.year + state.month + (state.shredCount || 0)) % r2BonusOchi.length]);
     }
     if (punchlines.length === 0) {
-      if (state.ritsuryoV2Adopted) {
-        punchlines.push('なお、21世紀の現在に至っても内閣総理大臣の正式官職名は『左大臣』であり、省庁のサーバー起動ログには今も RitsuryoOS Kernel 701 の文字が流れ続けている。');
+      if (state.modernLawBuilt && !state.endReason.includes('ゲームオーバー')) {
+        punchlines.push('なお、廃刀令の際に武士へ特権的に与えられた大型タイピンの名残で、21世紀の現在も銃刀法には刃渡り以外にタイピンに関する細目が定められている。');
       } else if (!state.currencyReformed && !state.endReason.includes('ゲームオーバー')) {
         punchlines.push('なお、21世紀の現在に至ってもこの国の給与明細は『石高』と『小判』で表記され、世界最後の米本位制国家として経済学者の研究対象になっている。');
       } else if (!state.canPause && !state.endReason.includes('ゲームオーバー')) {
@@ -3497,6 +3558,9 @@ const GameSim = (() => {
       }
     }
     parts.push(punchlines[0]);
+    if (state.ritsuryoV2Adopted && punchlines.length > 1) {
+      parts.push(punchlines[punchlines.length - 1]);
+    }
     if (state.ritsuryoV2Adopted) {
       parts.push('科学技術以外は一切世界標準に合わせる気のないスーパーガラパゴス大国となったが、ともあれ701年製OSの大型アップデートは無事に完了した。——それでは、また1000年後にメンテナンスしましょう。');
     }
@@ -3529,7 +3593,9 @@ const GameSim = (() => {
     if (state.railroadBuilt) score += 150;
     if (state.modernLawBuilt) score += 150;
     if (state.publicSchoolBuilt) score += 150;
+    if (state.difficulty === 'hard' && survived) score += 800;
     if (state.boshinWon) score += 400;
+    else if (state.tobaFushimiWon) score += 300;
     const hasR2 = !!state.ritsuryoV2Adopted;
     if (hasR2) score += 450;
     if (state.governanceMode === 'diet') score += 350;
@@ -3552,7 +3618,8 @@ const GameSim = (() => {
       else if (score >= 2200) rank = '幕末を凌ぎ切った延命大老（不完全独立）';
       else rank = '木のブランコ量産奉行';
     }
-    return { score: Math.max(0, score), rank, survived };
+    const finalRank = (state.difficulty === 'hard' && survived) ? `🔥激動・${rank}` : rank;
+    return { score: Math.max(0, score), rank: finalRank, survived };
   }
 
   function togglePause() { if (!state.canPause) return false; state.paused = !state.paused; return true; }
