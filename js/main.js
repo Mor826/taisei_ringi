@@ -5,7 +5,7 @@
   let activeRightTab = 'chatter';
   let activeCouncilTab = 'briefing';
   let selectedDifficulty = 'normal';
-  let activeArchiveTab = 'history';
+  let activeArchiveTab = 'intro';
   let inboxUrgentOnly = false;
   let enmaSelectedId = null;
 
@@ -98,7 +98,7 @@
 
     if ($('btnDiffNormal')) $('btnDiffNormal').addEventListener('click', () => { selectedDifficulty = 'normal'; syncDiffBtns(); });
     if ($('btnDiffHard')) $('btnDiffHard').addEventListener('click', () => { selectedDifficulty = 'hard'; syncDiffBtns(); });
-    if ($('btnStartArchive')) $('btnStartArchive').addEventListener('click', () => openArchiveModal('history'));
+    if ($('btnStartArchive')) $('btnStartArchive').addEventListener('click', () => openArchiveModal('intro'));
     if ($('btnPrintArchivePdf')) {
       $('btnPrintArchivePdf').addEventListener('click', () => {
         if (window.RitsuryoArchive) {
@@ -1844,7 +1844,7 @@
       btn.addEventListener('click', () => openArchiveModal(btn.dataset.archTab));
     });
 
-    const editionNote = (window.RitsuryoArchive && RitsuryoArchive.EDITION_NOTE) || '慶応百六十二年 文部省（大学寮）検定済';
+    const editionNote = (window.RitsuryoArchive && RitsuryoArchive.EDITION_NOTE) || '皇紀二千六百八十六年 文部省（大学寮）検定済';
     bodyEl.innerHTML = `
       <div class="arch-chapter-title">${cur.title}</div>
       ${cur.cards.map(card => `
@@ -2049,7 +2049,7 @@
 
     const btnAarOpenArchive = $('btnAarOpenArchive');
     if (btnAarOpenArchive) {
-      btnAarOpenArchive.onclick = () => openArchiveModal('history');
+      btnAarOpenArchive.onclick = () => openArchiveModal('intro');
     }
 
     const btnAarViewRanking = $('btnAarViewRanking');
