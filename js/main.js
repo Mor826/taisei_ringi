@@ -99,6 +99,16 @@
     if ($('btnDiffNormal')) $('btnDiffNormal').addEventListener('click', () => { selectedDifficulty = 'normal'; syncDiffBtns(); });
     if ($('btnDiffHard')) $('btnDiffHard').addEventListener('click', () => { selectedDifficulty = 'hard'; syncDiffBtns(); });
     if ($('btnStartArchive')) $('btnStartArchive').addEventListener('click', () => openArchiveModal('intro'));
+    if ($('linkSisterTdTitle')) {
+      $('linkSisterTdTitle').addEventListener('click', () => {
+        if (window.GameOnline) GameOnline.trackEvent('worldline_link_click', { target: 'td', source: 'title' });
+      });
+    }
+    if ($('linkSisterCicTitle')) {
+      $('linkSisterCicTitle').addEventListener('click', () => {
+        if (window.GameOnline) GameOnline.trackEvent('worldline_link_click', { target: 'cic', source: 'title' });
+      });
+    }
     if ($('btnPrintArchivePdf')) {
       $('btnPrintArchivePdf').addEventListener('click', () => {
         if (window.RitsuryoArchive) {
@@ -2013,6 +2023,21 @@
       ? `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-primary" style="background:#be185d;border-color:#f472b6">📖 隠し真エンド特典：『21世紀・律令2.0日本 社会科資料集』を読む</button></div>`
       : '';
 
+    const worldlineLead = isR2TrueEnd
+      ? 'あなたが守り抜いた律令OS［分岐A：ERE］の150年後は上の『社会科資料集』に記されている。もし歴史が別の道——プロイセン流の近代軍制・官僚国家［分岐B：JPN］や、幕府も朝廷も廃した急進革命の高度ポピュリズム社会［分岐C：CIC］——へ分岐していたら、150年後の現場はどうなっていたのか？'
+      : '幕末30年の選択は、150年後の現代の「国家OS」を決定づける。もし歴史が別の分岐——プロイセン流の近代軍制［分岐B：JPN］や、徳を捨て契約と支持率が支配する急進革命社会［分岐C：CIC］——へ進んだ150年後の戦場を、姉妹作で体験できます。';
+
+    const worldlineBoxHtml = `
+      <div style="margin:12px 0;padding:11px 13px;background:rgba(15,23,42,0.88);border:1px solid #334155;border-left:3px solid #38bdf8;border-radius:8px;text-align:left">
+        <div style="color:#7dd3fc;font-weight:700;font-size:12.5px;margin-bottom:4px">🌐 150年後のIF世界線 — マルチバース姉妹作</div>
+        <div style="font-size:11.5px;color:#cbd5e1;line-height:1.6;margin-bottom:9px">${worldlineLead}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a id="linkSisterTdAar" href="https://mor826.github.io/tactical-command-td/" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none;border-color:#38bdf8;color:#bae6fd;background:rgba(14,165,233,0.16);padding:6px 12px;font-size:11.5px">🎖 分岐B・150年後の戦場『TacticalCommand』へ →</a>
+          <a id="linkSisterCicAar" href="https://mor826.github.io/tactical-command-cic/" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none;border-color:#a855f7;color:#e9d5ff;background:rgba(168,85,247,0.16);padding:6px 12px;font-size:11.5px">📡 分岐C・150年後の司令室『TacticalCommand:CIC』へ →</a>
+        </div>
+      </div>
+    `;
+
     $('aarBody').innerHTML = `
       <div class="card" style="border-color:${polity.color};background:#121826;margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
@@ -2029,6 +2054,8 @@
 
       <div class="section-title">📖 後世の歴史書が記した「あなたの幕末」</div>
       <div class="alt-history-box">${altHistory}</div>
+
+      ${worldlineBoxHtml}
 
       <div class="section-title">🕵 表の公文書 vs 裏の真実（答え合わせ年表）</div>
       <table class="dual-table">
@@ -2051,6 +2078,19 @@
     const btnAarOpenArchive = $('btnAarOpenArchive');
     if (btnAarOpenArchive) {
       btnAarOpenArchive.onclick = () => openArchiveModal('intro');
+    }
+
+    const linkSisterTdAar = $('linkSisterTdAar');
+    if (linkSisterTdAar) {
+      linkSisterTdAar.onclick = () => {
+        if (window.GameOnline) GameOnline.trackEvent('worldline_link_click', { target: 'td', source: 'aar', polity_id: polity.id });
+      };
+    }
+    const linkSisterCicAar = $('linkSisterCicAar');
+    if (linkSisterCicAar) {
+      linkSisterCicAar.onclick = () => {
+        if (window.GameOnline) GameOnline.trackEvent('worldline_link_click', { target: 'cic', source: 'aar', polity_id: polity.id });
+      };
     }
 
     const btnAarViewRanking = $('btnAarViewRanking');
