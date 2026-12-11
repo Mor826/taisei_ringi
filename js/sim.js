@@ -1989,7 +1989,7 @@ const GameSim = (() => {
     } else if (ritsuryo2List.length >= 2 && r < 0.36) {
       // ⛩ 律令再興の賢人2名同士の構想対話（新律令・太政官制への道！）
       a = ritsuryo2List[0]; b = ritsuryo2List[1]; tag = '⛩ 新律令構想';
-      if (Math.random() < 0.5) {
+      if (!state.ritsuryoV2Adopted && Math.random() < 0.5) {
         lineA = `${b.name}殿、新たな冠位十二階と公議の二院（庶民院・貴族院）の草案が固まりましたぞ！ 地方は国司四等官を復活させましょう！`;
         lineB = `見事なり${a.name}殿！ 徳川宗家より将軍職を奉還し太政大臣へお就き願う――あとは対等条約さえ成れば、朝廷より新律令の大詔を仰ぐのみですな！`;
         if (!state.triggeredPopups.ritsuryo2_draft_log) {
