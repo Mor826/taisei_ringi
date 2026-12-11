@@ -935,7 +935,13 @@ const GameSim = (() => {
       if (run.distortion >= 52) {
         grade = 'fail'; resultTitle = pol.failName;
       } else if (!miracleEscaped && !treatySuccess && (run.distortion >= 24 || !run.lastWasClean || (lastStep && lastStep.delta >= 7))) {
-        grade = 'half'; resultTitle = pol.halfName;
+        grade = 'half';
+        // 最終決裁者が国学流・独自折衷などで別ワードへ着地させた場合は、固定のhalfName（19C蘭学バイアス等）との矛盾を防ぐため最終変換ワードを採用
+        if (lastStep && lastStep.fixLabel && lastStep.fixLabel.includes('国学') && lastStep.phrase) {
+          resultTitle = `${lastStep.phrase}（国学折衷）`;
+        } else {
+          resultTitle = pol.halfName;
+        }
       }
 
       const decObj = {
@@ -3500,7 +3506,7 @@ const GameSim = (() => {
     if (state.qingTributeMarked) parts.push('清国の朝貢認定を黙認した失態は後世の教科書に「外交的大屈辱」として刻まれた。');
     const failedPols = state.policyReports.filter(r => r.grade === 'fail').map(r => `『${r.resultTitle}』`);
     if (failedPols.length > 0) parts.push(`さらに曲解された悪法 ${failedPols.slice(0, 2).join('・')} が放置され、庶民を苦しめ続けた。`);
-    if (state.openState === 'equal') parts.push('後世の歴史家は「1000年モノの律令制OSをクラッシュさせずに近代国家へ移行させた奇跡の官僚劇」と称賛している。');
+    if (state.openState === 'equal' && !state.bloodlessSurrender && !state.endReason.includes('ゲームオーバー')) parts.push('後世の歴史家は「1000年モノの律令制OSをクラッシュさせずに近代国家へ移行させた奇跡の官僚劇」と称賛している。');
 
     // ★21世紀の現代まで残ってしまった「シュールな1行オチ」（その周回の実績から1つ自動選出！）
     const mIds = new Set((state.miraclePolicies || []).map(m => m.policyId));
@@ -3538,7 +3544,8 @@ const GameSim = (() => {
     if (mIds.has('public_school')) {
       punchlines.push('なお、21世紀の現在に至っても日本の小中学校の正式名称は『寺子屋』であり、担任の住職・和尚が読み書きそろばんを認めれば修業年数不定で卒業できる。');
     }
-    if (state.ritsuryoV2Adopted) {
+    const isR2Ending = polity.id === 'ritsuryo_v2';
+    if (isR2Ending) {
       const r2BonusOchi = [
         'また、冠位十二階は21世紀の現在も中央官庁の国家公務員のネクタイ色規定として生きており、廃刀令の代わりに旧武家へ与えられた大型タイピンの細目が今も銃刀法に残っている。',
         'また、21世紀の大企業には公的官位と社内職位を調整する『典礼奉行（宴会部長）』が公式に存在し、席次表の作成は高度専門職として裁量労働制のモデルケースに挙げられている。',
@@ -3558,10 +3565,10 @@ const GameSim = (() => {
       }
     }
     parts.push(punchlines[0]);
-    if (state.ritsuryoV2Adopted && punchlines.length > 1) {
+    if (isR2Ending && punchlines.length > 1) {
       parts.push(punchlines[punchlines.length - 1]);
     }
-    if (state.ritsuryoV2Adopted) {
+    if (isR2Ending) {
       parts.push('科学技術以外は一切世界標準に合わせる気のないスーパーガラパゴス大国となったが、ともあれ701年製OSの大型アップデートは無事に完了した。——それでは、また1000年後にメンテナンスしましょう。');
     }
     return parts.join(' ');
@@ -3596,7 +3603,8 @@ const GameSim = (() => {
     if (state.difficulty === 'hard' && survived) score += 800;
     if (state.boshinWon) score += 400;
     else if (state.tobaFushimiWon) score += 300;
-    const hasR2 = !!state.ritsuryoV2Adopted;
+    const finalPolity = determineFinalPolity();
+    const hasR2 = finalPolity.id === 'ritsuryo_v2';
     if (hasR2) score += 450;
     if (state.governanceMode === 'diet') score += 350;
     else if (state.governanceMode === 'gosanke') score += 150;

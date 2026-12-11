@@ -2004,11 +2004,12 @@
       </div>
     `;
 
-    if (s.ritsuryoV2Adopted) {
+    const isR2TrueEnd = polity.id === 'ritsuryo_v2';
+    if (isR2TrueEnd) {
       try { localStorage.setItem('taisei_ringi_r2_unlocked', '1'); } catch (e) {}
     }
 
-    const r2ArchiveBtnHtml = s.ritsuryoV2Adopted
+    const r2ArchiveBtnHtml = isR2TrueEnd
       ? `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-primary" style="background:#be185d;border-color:#f472b6">📖 隠し真エンド特典：『21世紀・律令2.0日本 社会科資料集』を読む</button></div>`
       : '';
 
