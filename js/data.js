@@ -176,7 +176,7 @@ const GameData = (() => {
       x: 0.37, y: 0.78, parent: 'roju_dom', line: 'dom',
       baseCap: 13, requiredOrigins: ['hatamoto', 'fudai'], isBypass: false, isDecisionNode: true,
       cost: 110, backlash: 8,
-      desc: '江戸湾に外交窓口を新設。長崎のパンクを分散し、オランダ限定開放（出し惜しみ緩和）の前提になる！'
+      desc: '江戸湾に外交窓口を新設。長崎のパンク分散＆オランダ限定開放の前提になるほか、蘭書買付割引・蘭国債交渉の期間半減＆利子UP（+4両）の恩恵！'
     },
     hakodate: {
       id: 'hakodate', name: '箱館奉行（北方防衛・対露窓口）', short: '箱館奉行', tier: 2,

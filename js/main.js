@@ -85,13 +85,20 @@
       if ($('btnDiffNormal')) $('btnDiffNormal').classList.toggle('active', selectedDifficulty === 'normal');
       if ($('btnDiffHard')) $('btnDiffHard').classList.toggle('active', selectedDifficulty === 'hard');
     };
+    const isDebugMode = (() => {
+      try { return new URLSearchParams(window.location.search).get('debug') === '1'; } catch (e) { return false; }
+    })();
     const syncArchiveUnlockBtn = () => {
       const btn = $('btnStartArchive');
       if (!btn) return;
-      let unlocked = false;
-      try { unlocked = localStorage.getItem('taisei_ringi_r2_unlocked') === '1'; } catch (e) {}
+      let unlocked = isDebugMode;
+      if (!unlocked) {
+        try { unlocked = localStorage.getItem('taisei_ringi_r2_unlocked') === '1'; } catch (e) {}
+      }
       btn.disabled = !unlocked;
-      btn.textContent = unlocked ? '📖 21世紀・律令2.0資料集' : '🔒 ？？？（隠し真エンド到達で解放）';
+      btn.textContent = unlocked
+        ? (isDebugMode ? '📖 21世紀・律令2.0資料集 [DEBUG]' : '📖 21世紀・律令2.0資料集')
+        : '🔒 ？？？（隠し真エンド到達で解放）';
       btn.title = unlocked ? '律令v2.0隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』を開く' : 'ある隠し真エンドへ到達すると解放されます';
     };
     syncArchiveUnlockBtn();
@@ -256,15 +263,19 @@
       });
     });
 
+    function switchCenterTab(tabName) {
+      activeCenterTab = tabName;
+      document.querySelectorAll('[data-center-tab]').forEach(b => b.classList.toggle('active', b.dataset.centerTab === tabName));
+      $('viewOrg').classList.toggle('hidden', activeCenterTab !== 'org');
+      $('viewWorld').classList.toggle('hidden', activeCenterTab !== 'world');
+      $('viewBudget').classList.toggle('hidden', activeCenterTab !== 'budget');
+      $('viewGraph').classList.toggle('hidden', activeCenterTab !== 'graph');
+      refreshCenterPane();
+    }
+
     document.querySelectorAll('[data-center-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
-        activeCenterTab = btn.dataset.centerTab;
-        document.querySelectorAll('[data-center-tab]').forEach(b => b.classList.toggle('active', b === btn));
-        $('viewOrg').classList.toggle('hidden', activeCenterTab !== 'org');
-        $('viewWorld').classList.toggle('hidden', activeCenterTab !== 'world');
-        $('viewBudget').classList.toggle('hidden', activeCenterTab !== 'budget');
-        $('viewGraph').classList.toggle('hidden', activeCenterTab !== 'graph');
-        refreshCenterPane();
+        switchCenterTab(btn.dataset.centerTab);
       });
     });
 
@@ -372,7 +383,7 @@
     if (now - lastUiRefresh > 250) {
       lastUiRefresh = now;
       updateTopbar();
-      const simStamp = s ? `${s.year}-${s.month}-${s.activePolicyRuns.length}-${s.inbox.length}-${s.chatterLog.length}-${Math.round(GameSim.getDisplayTreasury())}` : '';
+      const simStamp = s ? `${s.year}-${s.month}-${s.activePolicyRuns.length}-${(s.activeEnvoys || []).length}-${s.inbox.length}-${s.chatterLog[0]?.id || 0}-${Math.round(GameSim.getDisplayTreasury())}` : '';
       if (simStamp !== lastSimStamp) {
         lastSimStamp = simStamp;
         if (activeLeftTab === 'policies') renderPolicies();
@@ -829,9 +840,15 @@
             <div class="card-title"><span>⚔ 幕府軍備：${army.nominalLabel}</span><span class="badge badge-warn">実戦力 ${army.effectivePower}</span></div>
             <div class="card-desc">
               装備：<strong>${army.tierDef.name}</strong><br/>
-              即応率：${army.orgRate}% ｜ 指揮：${army.commander}
+              即応率：${army.orgRate}% ｜ 指揮：${army.commander}${s.shinsengumiLevel > 0 ? `<br/><span style="color:#38bdf8">⚔ 新選組（Lv${s.shinsengumiLevel}）編成済</span>` : ''}
             </div>
-            ${nextTier ? `<button id="btnUpgradeArmy" class="btn-action gold">⬆ ${nextTier.name} (${nextTier.cost}両)</button>` : '<button class="btn-action" disabled>最上位近代軍備</button>'}
+            <div class="btn-row">
+              ${nextTier ? `<button id="btnUpgradeArmy" class="btn-action gold">⬆ ${nextTier.name} (${nextTier.cost}両)</button>` : '<button class="btn-action" disabled>最上位近代軍備</button>'}
+              ${(() => {
+                const cdReinf = s.cooldowns.reinforce_army || 0;
+                return `<button id="btnReinforceArmy" class="btn-action" ${cdReinf > 0 ? 'disabled' : ''}>${cdReinf > 0 ? `増強準備(${cdReinf}m)` : '⚔ 緊急軍備増強(160両)'}</button>`;
+              })()}
+            </div>
           </div>
           <div class="card">
             <div class="card-title"><span>⛩ 京都朝廷（律令制OS本丸）</span><span class="badge ${s.court.lower >= 55 ? 'badge-bad' : 'badge-info'}">公武合体 ${Math.round(s.court.upper)}%</span></div>
@@ -869,14 +886,22 @@
             const perc = GameData.PERCEPTION_LEVELS[p.perceptionIdx] || GameData.PERCEPTION_LEVELS[0];
             const cdNeg = s.cooldowns[`dip_${p.id}_negotiate`] || 0;
             const cdSpec = s.cooldowns[`dip_${p.id}_special`] || 0;
+            const waitingEv = (s.activeEnvoys || []).find(e => e.kind === 'dip' && e.targetId === p.id && (e.actionType === 'nl_bond' || e.actionType === 'qing_intel') && (e.phase === 'waiting' || e.phase === 'routing'));
             let specLabel = '🔫 兵器(110両)';
-            if (p.id === 'nl') specLabel = (s.dutchDebtKnown && !s.dutchBondBought) ? '💴 蘭国債引受(180両・電信&大船解禁!)' : `📚 蘭書買付(${s.openState === 'uraga_nl' ? 55 : 80}両)`;
+            if (p.id === 'nl') {
+              if (waitingEv && waitingEv.actionType === 'nl_bond') specLabel = waitingEv.phase === 'routing' ? '📜 蘭国債稟議中…' : `⏳ 蘭国債交渉中(あと${waitingEv.monthsLeft}m)`;
+              else if (s.dutchDebtKnown && !s.dutchBondBought) specLabel = `💴 蘭国債引受(180両${s.builtBypasses.uraga ? '・浦賀半減!' : ''})`;
+              else specLabel = `📚 蘭書買付(${(s.openState === 'uraga_nl' || s.builtBypasses.uraga) ? 55 : 80}両)`;
+            }
             else if (p.id === 'us') specLabel = '🔫 型落ち即買(100両)';
             else if (p.id === 'fr') specLabel = '💰 仏借款+90両(英圧↑)';
             else if (p.id === 'uk') specLabel = '🎩 議会工作(90両)';
             else if (p.id === 'ru') specLabel = '🧭 北方交渉(80両)';
-            else if (p.id === 'qing') specLabel = s.dutchDebtKnown ? '🐉 唐船通商(50両)' : '🐉 唐船情報収集(50両)';
-            const isBondHighlight = (p.id === 'nl' && s.dutchDebtKnown && !s.dutchBondBought);
+            else if (p.id === 'qing') {
+              if (waitingEv && waitingEv.actionType === 'qing_intel') specLabel = waitingEv.phase === 'routing' ? '📜 風説稟議中…' : `⏳ 風説調査中(あと${waitingEv.monthsLeft}m)`;
+              else specLabel = (s.year >= 1844 && !s.dutchDebtKnown) ? '🐉 唐船情報収集(50両)' : '🐉 唐船通商(50両)';
+            }
+            const isBondHighlight = (p.id === 'nl' && s.dutchDebtKnown && !s.dutchBondBought && !waitingEv);
             const isDipLocked = (s.openState === 'sakoku' || s.openState === 'uraga_nl') && p.id !== 'nl' && p.id !== 'qing';
             return `
               <div class="card" style="${isBondHighlight ? 'border-color:#34d399;background:#0f2922' : ''}">
@@ -895,7 +920,7 @@
                     ? `<button class="btn-action" disabled>🔒 全面開国後に外交解禁（鎖国中は清・蘭のみ）</button>`
                     : `
                       <button class="btn-action" data-dip="${p.id}" data-type="negotiate" ${cdNeg > 0 ? 'disabled' : ''}>${cdNeg > 0 ? `折衝(${cdNeg}m)` : '🤝 折衝(70両)'}</button>
-                      <button class="btn-action ${isBondHighlight ? '' : 'gold'}" style="${isBondHighlight ? 'background:#059669' : ''}" data-dip="${p.id}" data-type="special" ${cdSpec > 0 ? 'disabled' : ''}>${cdSpec > 0 ? `準備(${cdSpec}m)` : specLabel}</button>
+                      <button class="btn-action ${isBondHighlight ? '' : 'gold'}" style="${isBondHighlight ? 'background:#059669' : ''}" data-dip="${p.id}" data-type="special" ${(cdSpec > 0 || waitingEv) ? 'disabled' : ''}>${waitingEv ? specLabel : (cdSpec > 0 ? `準備(${cdSpec}m)` : specLabel)}</button>
                     `
                   }
                 </div>
@@ -942,6 +967,10 @@
                   <div class="card-desc">${intelHtml}</div>
                   <div class="btn-row">
                     <button class="btn-action" data-lobby="${d.id}" ${cdLob > 0 ? 'disabled' : ''}>${cdLob > 0 ? `工作(${cdLob}m)` : '🍶 工作(60両)'}</button>
+                    ${(() => {
+                      const cdLoan = s.cooldowns[`loan_${d.id}`] || 0;
+                      return `<button class="btn-action gold" data-loan="${d.id}" ${cdLoan > 0 ? 'disabled' : ''}>${cdLoan > 0 ? `貸付(${cdLoan}m)` : '💰 軍資貸付(150両)'}</button>`;
+                    })()}
                     <button class="btn-mini" data-spy="${d.id}">${d.spyActive ? '潜入解除' : '👁 潜入'}</button>
                     ${strikeBtnHtml}
                   </div>
@@ -960,12 +989,41 @@
     if (btnOpen) btnOpen.addEventListener('click', () => { const r = GameSim.declareOpenCountry(); if (!r.ok) showToast(r.msg); refreshAllUI(); });
     const btnArmy = $('btnUpgradeArmy');
     if (btnArmy) btnArmy.addEventListener('click', () => { const r = GameSim.upgradeArmyTier(); showToast(r.msg); refreshAllUI(); });
+    const btnReinf = $('btnReinforceArmy');
+    if (btnReinf) btnReinf.addEventListener('click', () => { const r = GameSim.reinforceBakufuArmy(); showToast(r.msg); refreshAllUI(); });
 
     wrap.querySelectorAll('button[data-dip]').forEach(b => {
-      b.addEventListener('click', () => { const r = GameSim.diplomacyAction(b.dataset.dip, b.dataset.type); showToast(r.msg); refreshAllUI(); });
+      b.addEventListener('click', () => {
+        const r = GameSim.diplomacyAction(b.dataset.dip, b.dataset.type);
+        showToast(r.msg);
+        if (r.ok && r.switchedToOrg) {
+          const orgBtn = document.querySelector('[data-center-tab="org"]');
+          if (orgBtn) orgBtn.click();
+        }
+        refreshAllUI();
+      });
     });
     wrap.querySelectorAll('button[data-lobby]').forEach(b => {
-      b.addEventListener('click', () => { const r = GameSim.lobbyDomain(b.dataset.lobby); showToast(r.msg); refreshAllUI(); });
+      b.addEventListener('click', () => {
+        const r = GameSim.lobbyDomain(b.dataset.lobby);
+        showToast(r.msg);
+        if (r.ok && r.switchedToOrg) {
+          const orgBtn = document.querySelector('[data-center-tab="org"]');
+          if (orgBtn) orgBtn.click();
+        }
+        refreshAllUI();
+      });
+    });
+    wrap.querySelectorAll('button[data-loan]').forEach(b => {
+      b.addEventListener('click', () => {
+        const r = GameSim.fundDomainLoan(b.dataset.loan);
+        showToast(r.msg);
+        if (r.ok && r.switchedToOrg) {
+          const orgBtn = document.querySelector('[data-center-tab="org"]');
+          if (orgBtn) orgBtn.click();
+        }
+        refreshAllUI();
+      });
     });
     wrap.querySelectorAll('button[data-spy]').forEach(b => {
       b.addEventListener('click', () => { const r = GameSim.toggleSpyNetwork(b.dataset.spy); if (!r.ok) showToast(r.msg); refreshAllUI(); });
@@ -1207,7 +1265,7 @@
             <div class="chatter-row">
               ${GamePortraits.getSvg(offA, 28)}
               <div style="flex:1;min-width:0">
-                <span class="chatter-speaker" data-enma-id="${c.aId}">${c.aName}（${c.aPost}）</span>${renderEnmaPills(offA, 1)}
+                <span class="chatter-speaker" ${c.aId ? `data-enma-id="${c.aId}"` : 'style="cursor:default;text-decoration:none"'}>${c.aName}（${c.aPost}）</span>${renderEnmaPills(offA, 1)}
                 <div>${c.lineA}</div>
               </div>
             </div>
@@ -1216,7 +1274,7 @@
             <div class="chatter-row">
               ${GamePortraits.getSvg(offB, 28)}
               <div style="flex:1;min-width:0">
-                <span class="chatter-speaker" data-enma-id="${c.bId}">${c.bName}（${c.bPost}）</span>${renderEnmaPills(offB, 1)}
+                <span class="chatter-speaker" ${c.bId ? `data-enma-id="${c.bId}"` : 'style="cursor:default;text-decoration:none"'}>${c.bName}（${c.bPost}）</span>${renderEnmaPills(offB, 1)}
                 <div>${c.lineB}</div>
               </div>
             </div>
@@ -1227,7 +1285,10 @@
     if (!setHtmlIfChanged(wrap, html)) return;
 
     wrap.querySelectorAll('[data-enma-id]').forEach(el => {
-      el.addEventListener('click', () => openEnmaModal(el.dataset.enmaId));
+      el.addEventListener('click', () => {
+        if (!el.dataset.enmaId || el.dataset.enmaId === 'null') return;
+        openEnmaModal(el.dataset.enmaId);
+      });
     });
   }
 
@@ -1791,7 +1852,7 @@
                   <div class="chatter-row">
                     ${GamePortraits.getSvg(offA, 28)}
                     <div style="flex:1;min-width:0">
-                      <span class="chatter-speaker" data-c-enma="${c.aId}">${c.aName}（${c.aPost}）</span>${renderEnmaPills(offA, 2)}
+                      <span class="chatter-speaker" ${c.aId ? `data-c-enma="${c.aId}"` : 'style="cursor:default;text-decoration:none"'}>${c.aName}（${c.aPost}）</span>${renderEnmaPills(offA, 2)}
                       <div>${c.lineA}</div>
                     </div>
                   </div>
@@ -1800,7 +1861,7 @@
                   <div class="chatter-row">
                     ${GamePortraits.getSvg(offB, 28)}
                     <div style="flex:1;min-width:0">
-                      <span class="chatter-speaker" data-c-enma="${c.bId}">${c.bName}（${c.bPost}）</span>${renderEnmaPills(offB, 2)}
+                      <span class="chatter-speaker" ${c.bId ? `data-c-enma="${c.bId}"` : 'style="cursor:default;text-decoration:none"'}>${c.bName}（${c.bPost}）</span>${renderEnmaPills(offB, 2)}
                       <div>${c.lineB}</div>
                     </div>
                   </div>
@@ -1811,7 +1872,10 @@
         </div>
       `;
       body.querySelectorAll('[data-c-enma]').forEach(el => {
-        el.addEventListener('click', () => openEnmaModal(el.dataset.cEnma));
+        el.addEventListener('click', () => {
+          if (!el.dataset.cEnma || el.dataset.cEnma === 'null') return;
+          openEnmaModal(el.dataset.cEnma);
+        });
       });
     } else {
       body.innerHTML = renderBudgetSlidersHtml(s);
@@ -1855,6 +1919,15 @@
     });
 
     const editionNote = (window.RitsuryoArchive && RitsuryoArchive.EDITION_NOTE) || '皇紀二千六百八十六年 文部省（大学寮）検定済';
+    const curIdx = chapters.findIndex(c => c.id === cur.id);
+    const prevCh = curIdx > 0 ? chapters[curIdx - 1] : null;
+    const nextCh = curIdx >= 0 && curIdx < chapters.length - 1 ? chapters[curIdx + 1] : null;
+    const navHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap">
+        ${prevCh ? `<button class="btn-secondary" data-arch-nav="${prevCh.id}" style="border-color:#8c6d46;color:#57534e;background:#f5efe0">◀ ${prevCh.tab}</button>` : '<span></span>'}
+        ${nextCh ? `<button class="btn-primary" data-arch-nav="${nextCh.id}" style="background:#991b1b;color:#fff">次の章へ：${nextCh.tab} ▶</button>` : '<span style="font-size:11.5px;color:#78716c">―― 最終章・了 ――</span>'}
+      </div>
+    `;
     bodyEl.innerHTML = `
       <div class="arch-chapter-title">${cur.title}</div>
       ${cur.cards.map(card => `
@@ -1863,11 +1936,16 @@
           <div>${card.body}</div>
         </div>
       `).join('')}
+      ${navHtml}
       <div class="archive-colophon">
         <div><strong>${editionNote}</strong></div>
         <div>発行：正京・平安京 文部省大学寮出版局 ／ 印刷：東京・江戸 駅逓寮印刷所</div>
       </div>
     `;
+    bodyEl.scrollTop = 0;
+    bodyEl.querySelectorAll('[data-arch-nav]').forEach(btn => {
+      btn.addEventListener('click', () => openArchiveModal(btn.dataset.archNav));
+    });
     modal.classList.remove('hidden');
   }
 

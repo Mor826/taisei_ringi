@@ -6,10 +6,11 @@ const GameSim = (() => {
   let inboxSeq = 1;
   let policyRunSeq = 1;
   let chatterSeq = 1;
+  let envoySeq = 1;
 
   function createInitialState(opts = {}) {
     const isHard = !!(opts && opts.difficulty === 'hard');
-    packetSeq = 1; inboxSeq = 1; policyRunSeq = 1; chatterSeq = 1;
+    packetSeq = 1; inboxSeq = 1; policyRunSeq = 1; chatterSeq = 1; envoySeq = 1;
 
     const nodes = GameData.INITIAL_NODES.map(n => ({
       ...n, defaultParent: n.parent, queue: 0, processed: 0, capacity: n.baseCap, staffLv: 0, overloaded: false, overloadMonths: 0, flashTimer: 0, awayMonths: 0, awayReason: '', sidelinedMonths: 0
@@ -116,6 +117,12 @@ const GameSim = (() => {
       councilSummary: null,        // 3年間のまとめ報告（前回大評定からの差分）
       dutchDebtKnown: false,       // 清国経由で「オランダはベルギー独立戦争で金欠」の裏情報を入手したか
       dutchBondBought: false,      // オランダ国債を引き受けて技術出し惜しみを完全解除したか
+      dutchDebtStage: 0,           // 0:未開始 1:清情報調査中 2:情報入手済 3:蘭国債交渉中 4:引受完了
+      envoyGuideShown: false,      // Ver2.5: 外交・諸藩稟議の初回案内ポップアップを表示したか
+      envoyDispatchCount: 0,       // Ver2.5: 発遣回数（最初の2回だけ組織図へ自動遷移）
+      shinsengumiFormed: false,    // Ver2.5: 会津藩・新選組（壬生浪士組）結成済みか
+      shinsengumiLevel: 0,         // Ver2.5: 新選組強化レベル（0〜2）
+      activeEnvoys: [],            // Ver2.5: 進行中の外交・諸藩稟議キュー
       pendingDecision: null,       // 木のブランコ完了時の「施行 vs 握り潰し」自動ポップアップ！
       pendingDecisionQueue: [],    // 同時完了した方針決裁の上書き消失を防ぐ待機キュー
       activePopup: null,
@@ -229,6 +236,13 @@ const GameSim = (() => {
       if (typeof state.gosankeBonusClaimed !== 'boolean') state.gosankeBonusClaimed = (state.governanceMode === 'gosanke');
       if (typeof state.difficulty !== 'string') state.difficulty = 'normal';
       if (typeof state.tobaFushimiWon !== 'boolean') state.tobaFushimiWon = false;
+      if (typeof state.dutchDebtStage !== 'number') state.dutchDebtStage = state.dutchBondBought ? 4 : (state.dutchDebtKnown ? 2 : 0);
+      if (typeof state.envoyGuideShown !== 'boolean') state.envoyGuideShown = false;
+      if (typeof state.envoyDispatchCount !== 'number') state.envoyDispatchCount = state.envoyGuideShown ? 2 : 0;
+      if (typeof state.shinsengumiFormed !== 'boolean') state.shinsengumiFormed = false;
+      if (typeof state.shinsengumiLevel !== 'number') state.shinsengumiLevel = 0;
+      if (!Array.isArray(state.activeEnvoys)) state.activeEnvoys = [];
+      envoySeq = (state.activeEnvoys || []).reduce((m, x) => Math.max(m, (x.id || 0) + 1), 1);
       (state.domains || []).forEach(d => { if (typeof d.maxLoyalty !== 'number') d.maxLoyalty = 100; });
       if (typeof state.telegraphFull !== 'boolean') state.telegraphFull = (state.completedPolicies?.telegraph_clock === 'success');
       if (typeof state.railroadBuilt !== 'boolean') state.railroadBuilt = (state.completedPolicies?.railroad === 'success');
@@ -252,6 +266,17 @@ const GameSim = (() => {
         for (const run of state.activePolicyRuns) {
           if (run && Array.isArray(run.route) && run.stepIndex < run.route.length - 1) {
             spawnPacket('ord', run.route[run.stepIndex], run.route[run.stepIndex + 1], 'down', run.id);
+          }
+        }
+      }
+      // 未完了の外交・諸藩稟議パケットも安全に再生成
+      if (Array.isArray(state.activeEnvoys)) {
+        for (const ev of state.activeEnvoys) {
+          if (ev && ev.phase === 'routing' && Array.isArray(ev.route) && ev.routeIdx < ev.route.length - 1) {
+            state.packets.push({
+              id: packetSeq++, docType: ev.docType, fromId: ev.route[ev.routeIdx], toId: ev.route[ev.routeIdx + 1],
+              progress: 0, direction: 'envoy', envoyId: ev.id, incidentLabel: ev.label
+            });
           }
         }
       }
@@ -410,6 +435,9 @@ const GameSim = (() => {
         for (const run of state.activePolicyRuns || []) {
           if (Array.isArray(run.route)) run.route = run.route.map(id => id === 'gaikoku_kuge' ? 'gaikoku' : id);
         }
+        for (const ev of state.activeEnvoys || []) {
+          if (Array.isArray(ev.route)) ev.route = ev.route.map(id => id === 'gaikoku_kuge' ? 'gaikoku' : id);
+        }
       }
     }
 
@@ -456,9 +484,21 @@ const GameSim = (() => {
 
     if (mode === 'diet') spendMoney(120);
 
-    // 既存の合議ノードを一旦撤去
+    // 既存の合議ノードを一旦撤去 ＆ 進行中稟議ルートからも安全除去
     state.nodes = state.nodes.filter(n => n.id !== 'gosanke_council' && n.id !== 'daimyo_diet');
     state.officials.forEach(o => { if (o.assigned === 'gosanke_council' || o.assigned === 'daimyo_diet') o.assigned = null; });
+    for (const run of state.activePolicyRuns || []) {
+      if (Array.isArray(run.route)) {
+        run.route = run.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        if (run.stepIndex >= run.route.length - 1) run.stepIndex = Math.max(0, run.route.length - 2);
+      }
+    }
+    for (const ev of state.activeEnvoys || []) {
+      if (Array.isArray(ev.route)) {
+        ev.route = ev.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        if (ev.routeIdx >= ev.route.length - 1) ev.routeIdx = Math.max(0, ev.route.length - 2);
+      }
+    }
 
     const defKey = mode === 'gosanke' ? 'gosanke_council' : 'daimyo_diet';
     const def = GameData.GOVERNANCE_NODES[defKey];
@@ -536,6 +576,18 @@ const GameSim = (() => {
     const oldMode = state.governanceMode;
     state.nodes = state.nodes.filter(n => n.id !== 'gosanke_council' && n.id !== 'daimyo_diet');
     state.officials.forEach(o => { if (o.assigned === 'gosanke_council' || o.assigned === 'daimyo_diet') o.assigned = null; });
+    for (const run of state.activePolicyRuns || []) {
+      if (Array.isArray(run.route)) {
+        run.route = run.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        if (run.stepIndex >= run.route.length - 1) run.stepIndex = Math.max(0, run.route.length - 2);
+      }
+    }
+    for (const ev of state.activeEnvoys || []) {
+      if (Array.isArray(ev.route)) {
+        ev.route = ev.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        if (ev.routeIdx >= ev.route.length - 1) ev.routeIdx = Math.max(0, ev.route.length - 2);
+      }
+    }
     for (const n of state.nodes) {
       if (n.parent === 'gosanke_council' || n.parent === 'daimyo_diet') n.parent = 'tairou';
     }
@@ -1242,9 +1294,421 @@ const GameSim = (() => {
     return { ok: true };
   }
 
+  // === Ver 2.5：外交・諸藩稟議パケット＆先方返書エンジン ===
+  function getEnvoyRoute(kind, targetId) {
+    let leafId = 'nagasaki';
+    if (kind === 'dom') {
+      leafId = 'ometsuke';
+    } else {
+      if (targetId === 'ru' && state.builtBypasses.hakodate) leafId = 'hakodate';
+      else if (state.builtBypasses.gaikoku) leafId = 'gaikoku';
+      else if (state.builtBypasses.gaikoku_kuge) leafId = 'gaikoku_kuge';
+      else if (targetId === 'nl' && state.builtBypasses.uraga) leafId = 'uraga';
+      else leafId = 'nagasaki';
+    }
+    const chain = buildChainToRoot(leafId).reverse();
+    return chain.length >= 2 ? chain : ['tairou', 'nagasaki'];
+  }
+
+  function dispatchEnvoy(cfg) {
+    const route = getEnvoyRoute(cfg.kind, cfg.targetId);
+    const ev = {
+      id: envoySeq++,
+      kind: cfg.kind, // 'dip' | 'dom'
+      actionType: cfg.actionType,
+      targetId: cfg.targetId,
+      targetName: cfg.targetName,
+      label: cfg.label,
+      docType: cfg.kind === 'dom' ? 'pol' : 'dip',
+      route,
+      routeIdx: 0,
+      phase: 'routing', // 'routing' | 'waiting'
+      monthsLeft: cfg.delayMonths || 0,
+      totalMonths: cfg.delayMonths || 0,
+      midChatterDone: false,
+      biasType: 'clean', // 'clean' | 'preach' | 'joi' | 'sonno_formal' | 'skim' | 'western'
+      biasActor: null,
+      biasNote: '',
+      uragaBoost: !!cfg.uragaBoost
+    };
+    state.activeEnvoys.push(ev);
+    state.packets.push({
+      id: packetSeq++,
+      docType: ev.docType,
+      fromId: route[0],
+      toId: route[1],
+      progress: 0,
+      direction: 'envoy',
+      envoyId: ev.id,
+      incidentLabel: ev.label
+    });
+    const routeNames = route.slice(1).map(id => getNode(id)?.short || id).join(' → ');
+    // 初回のみポップアップで案内
+    if (!state.envoyGuideShown && !state.activePopup) {
+      state.envoyGuideShown = true;
+      state.activePopup = {
+        id: 'envoy_first_guide',
+        title: `📜 【稟議発遣】${routeNames} を通じて書状を届けますぞ！`,
+        body: `大老殿の外交・諸藩指令は、組織図の<strong>『${routeNames}』</strong>を経由して先方へ届けられます！<br><br>・通過する老中・大目付・奉行の<strong>学派（朱子学・国学・洋学）や私欲</strong>によって書状が曲解されることがあります。<br>・浦賀奉行・外国奉行・箱館奉行を新設していれば、経路が短縮され曲解も防げます。<br>・先方からの<strong>『返書』と掛け合いログ</strong>は右ペインでご確認くだされ！（※御庭番の潜入・摘発は隠密直轄のため即時発動です）`,
+        choices: [{ label: '承知した！ 書状の動きを見守ろう', apply: () => `${routeNames}経由で『${ev.label}』の書状を発遣した！` }]
+      };
+    }
+    state.envoyDispatchCount = (state.envoyDispatchCount || 0) + 1;
+    const shouldSwitchToOrg = state.envoyDispatchCount <= 2;
+    if (window.GameAudio) GameAudio.playStamp();
+    return {
+      ok: true,
+      switchedToOrg: shouldSwitchToOrg,
+      msg: shouldSwitchToOrg
+        ? `📜 ${routeNames}経由で『${ev.label}』を稟議発遣！ 組織図と書状の動きを見守れ！`
+        : `📜 ${routeNames}経由で『${ev.label}』を稟議発遣！（組織図タブで書状の動きを確認可能）`
+    };
+  }
+
+  function applyEnvoyNodeFilter(ev, nodeId) {
+    const n = getNode(nodeId);
+    if (!n) return;
+    n.queue = Math.min(40, n.queue + 1);
+    n.overloaded = n.queue > 2 || n.capacity === 0;
+    n.flashTimer = 0.7;
+    const off = getOfficialAt(nodeId);
+    if (!off) {
+      ev.biasType = 'skim';
+      ev.biasActor = '不在代行';
+      ev.biasNote = `${n.short}が空席のため下役が雑に代筆してしまった！`;
+      return;
+    }
+    // バイパス（浦賀・外国・箱館）かつ有能ならクリーンに通りやすい
+    const isModernBypass = (nodeId === 'uraga' || nodeId === 'gaikoku' || nodeId === 'hakodate');
+    if (off.school === 'ritsuryo2' || (isModernBypass && off.hidden.skill >= 6 && off.hidden.greed <= 5)) {
+      ev.biasType = 'clean';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}）が要点を押さえた格調高い書状へ仕上げた！`;
+      return;
+    }
+    // 後段の悪質フィルター（強欲中抜き・攘夷・朱子学お説教）は前段の 'western' も上書きして曲解する！
+    if (off.hidden.greed >= 7) {
+      ev.biasType = 'skim';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}）が「道中の諸経費」と称して予算を三割ほど中抜きした！`;
+    } else if (ev.kind === 'dip' && off.school === 'kokugaku' && !isModernBypass) {
+      ev.biasType = 'joi';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}／国学）が「異人に頭を下げるな！」と強硬な攘夷調の啖呵へ書き換えた！`;
+    } else if (ev.kind === 'dom' && off.school === 'kokugaku') {
+      ev.biasType = 'sonno_formal';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}／国学）が「勅許・尊王の大義」を前面に立てた格調高い書状へ仕立て直した！`;
+    } else if (off.school === 'shushi' && off.hidden.edoOs >= 6 && ev.biasType !== 'skim' && ev.biasType !== 'joi') {
+      ev.biasType = 'preach';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}／朱子学）が「礼儀と上下の分を弁えよ」と上から目線のお説教を書き足した！`;
+    } else if (ev.kind === 'dip' && (off.school === 'eigaku' || off.school === 'futsugaku' || off.school === 'rangaku') && off.hidden.skill >= 6 && ev.biasType === 'clean') {
+      ev.biasType = 'western';
+      ev.biasActor = off.name;
+      ev.biasNote = `${off.name}（${n.short}）が西洋外交儀礼に則った洗練された書簡へ翻訳した！`;
+    }
+  }
+
+  function advanceEnvoyPacket(p) {
+    const idx = state.activeEnvoys.findIndex(e => e.id === p.envoyId);
+    if (idx < 0) return;
+    const ev = state.activeEnvoys[idx];
+    applyEnvoyNodeFilter(ev, p.toId);
+    ev.routeIdx += 1;
+    if (ev.routeIdx < ev.route.length - 1) {
+      state.packets.push({
+        id: packetSeq++,
+        docType: ev.docType,
+        fromId: ev.route[ev.routeIdx],
+        toId: ev.route[ev.routeIdx + 1],
+        progress: 0,
+        direction: 'envoy',
+        envoyId: ev.id,
+        incidentLabel: ev.label
+      });
+    } else if (ev.monthsLeft > 0) {
+      // 清情報収集・オランダ国債など段階的遅延フェーズへ移行（通過役人の曲解も交渉期間へ反映！）
+      ev.phase = 'waiting';
+      let biasSuffix = '';
+      if (ev.biasType === 'skim') {
+        ev.monthsLeft += 3; ev.totalMonths += 3;
+        biasSuffix = '（※中抜きにより交渉が難航：+3ヶ月遅延！）';
+      } else if (ev.biasType === 'joi') {
+        ev.monthsLeft += 4; ev.totalMonths += 4;
+        const tp = state.powers.find(x => x.id === ev.targetId);
+        if (tp) tp.pressure = Math.min(98, tp.pressure + 6);
+        biasSuffix = '（※攘夷調の文面に先方が憤慨：+4ヶ月遅延＆圧力+6！）';
+      } else if (ev.biasType === 'western' || ev.biasType === 'clean') {
+        ev.monthsLeft = Math.max(2, ev.monthsLeft - 1);
+        biasSuffix = '（※洗練された書簡により交渉短縮：-1ヶ月！）';
+      }
+      const lastNode = getNode(ev.route[ev.route.length - 1]);
+      const lastOff = getOfficialAt(ev.route[ev.route.length - 1]);
+      const actor = lastOff ? lastOff.name : (lastNode ? lastNode.short : '担当奉行');
+      state.chatterLog.unshift({
+        id: chatterSeq++, year: state.year, month: state.month,
+        tag: `🚢 外交交渉開始(${ev.label})`,
+        aId: lastOff ? lastOff.id : null, aName: actor, aPost: lastNode ? lastNode.short : '外交窓口',
+        bId: null, bName: ev.targetName, bPost: '先方窓口',
+        lineA: (ev.biasNote ? `${ev.biasNote} ` : '') + (ev.actionType === 'nl_bond'
+          ? `オランダ商館長殿！ 大老殿より貴国国債180両引受の極秘稟議が下りましたぞ！${ev.uragaBoost ? '（浦賀奉行連携で特使を急派！）' : '（長崎経由で本国へ照会中…）'}`
+          : `清国商船の船主殿、唐船風説書の裏事情――欧州の戦乱について詳しく聞かせてくだされ！`),
+        lineB: (ev.actionType === 'nl_bond'
+          ? `な、なんですと！？ 鎖国中の江戸幕府が我が王国の国債を引き受けるというのか！？ 至急バタヴィア経由で本国へ確認します！（約${ev.monthsLeft}ヶ月）`
+          : `ふふ、お目が高い。欧州のオランダ本国で起きている騒動の詳報、次の便で揃えて参りましょう（約${ev.monthsLeft}ヶ月）`) + biasSuffix
+      });
+      if (state.chatterLog.length > 50) state.chatterLog.pop();
+    } else {
+      resolveEnvoyImmediate(ev);
+      state.activeEnvoys.splice(idx, 1);
+    }
+  }
+
+  function resolveEnvoyImmediate(ev) {
+    const lastNodeId = ev.route[ev.route.length - 1];
+    const lastNode = getNode(lastNodeId);
+    const lastOff = getOfficialAt(lastNodeId);
+    const senderName = lastOff ? lastOff.name : (lastNode ? lastNode.short : '幕閣');
+    const senderPost = lastNode ? lastNode.short : '幕閣';
+
+    if (ev.kind === 'dom') {
+      const dom = state.domains.find(d => d.id === ev.targetId);
+      if (!dom) return;
+      const isSonnoDomain = (dom.id === 'choshu' || dom.id === 'satsuma' || (dom.id === 'gosanke_d' && state.sonnoSpread >= 35));
+      const isProBakufu = (dom.group === 'fudai' || dom.loyalty >= 65);
+      let replyLine = '';
+      let summary = '';
+
+      if (ev.actionType === 'lobby') {
+        let gain = (dom.group === 'neutral' || dom.group === 'gosanke') ? 15 : 8;
+        if (ev.biasType === 'preach') {
+          if (isSonnoDomain) {
+            gain = -4;
+            replyLine = `「礼儀を弁えよ」だと！？ 幕府の上から目線の説教など聞き飽きたわ！ 返書は不要！（親幕-4%）`;
+          } else if (isProBakufu) {
+            gain = Math.round(gain * 1.1);
+            replyLine = `大老殿ならびに${senderPost}殿の有り難きご教示、藩中一同身が引き締まる思いにござる！（親幕+${gain}%）`;
+          } else {
+            gain = Math.max(3, Math.round(gain * 0.5));
+            replyLine = `むう……いささか説教がましい書状だが、公儀のご意向ゆえ承っておこう。（親幕+${gain}%）`;
+          }
+        } else if (ev.biasType === 'sonno_formal') {
+          if (isSonnoDomain) {
+            gain = Math.round(gain * 1.6);
+            replyLine = `ほう……幕閣にも尊王の大義を弁えた仁がおるのか。これならば公武一和の協議に応じてもよい！（親幕+${gain}%・尊王軟化！）`;
+          } else {
+            gain = Math.round(gain * 1.15);
+            replyLine = `格調高きご書状、拝受いたした。朝廷と幕府の調和のため微力を尽くそう。（親幕+${gain}%）`;
+          }
+        } else if (ev.biasType === 'skim') {
+          gain = Math.max(2, Math.round(gain * 0.45));
+          replyLine = `……お遣いの品、目録より随分と軽いようですな？ まあ体面だけは立てておきましょう。（親幕+${gain}%・中抜き発覚）`;
+        } else {
+          replyLine = `大老殿の誠意あるご書状、しかと拝受いたした！ 今後の幕政にも協力いたそう。（親幕+${gain}%）`;
+        }
+        addDomainLoyalty(dom, gain);
+        summary = `${dom.name}への工作稟議が着地（親幕${gain >= 0 ? '+' : ''}${gain}%）${ev.biasNote ? ' ／ ' + ev.biasNote : ''}`;
+      } else if (ev.actionType === 'loan') {
+        let gain = 24;
+        let armyBoost = 12;
+        if (ev.biasType === 'skim') {
+          gain = 12; armyBoost = 5;
+          replyLine = `軍資金貸付は有り難いが、中抜きが酷すぎませぬか……？（親幕+${gain}%・藩軍備+${armyBoost}）`;
+        } else if (ev.biasType === 'preach' && isSonnoDomain) {
+          gain = 10; armyBoost = 10;
+          replyLine = `金は頂戴するが、説教まで添えるとは幕府も余裕がないな……（親幕+${gain}%・藩軍備+${armyBoost}）`;
+        } else {
+          replyLine = `莫大な軍資金のご融通、感謝の極み！ いざという時は必ずや公儀のお味方をいたす！（親幕+${gain}%・藩軍備+${armyBoost}）`;
+        }
+        addDomainLoyalty(dom, gain);
+        dom.hiddenArmy += armyBoost;
+        summary = `${dom.name}への軍資金貸付（150両）が着地（親幕+${gain}%・藩軍備+${armyBoost}）`;
+      }
+
+      state.chatterLog.unshift({
+        id: chatterSeq++, year: state.year, month: state.month,
+        tag: `📨 諸藩返書(${dom.name})`,
+        aId: lastOff ? lastOff.id : null, aName: senderName, aPost: senderPost,
+        bId: null, bName: `${dom.name}家老`, bPost: '先方返書',
+        lineA: ev.biasNote || `${dom.name}へ大老殿の書状をお届けいたした！`,
+        lineB: replyLine
+      });
+      if (state.chatterLog.length > 50) state.chatterLog.pop();
+      pushInbox({ category: 'reform', priority: 'normal', title: `【諸藩返書】${dom.name}`, summary, body: `${ev.biasNote ? ev.biasNote + '\n' : ''}先方返書：${replyLine}` });
+      if (window.GameAudio) GameAudio.playStamp();
+      return;
+    }
+
+    // === 外交稟議の着地＆列強からの返書 ===
+    const p = state.powers.find(x => x.id === ev.targetId);
+    if (!p) return;
+    let replyLine = '';
+    let summary = '';
+
+    if (ev.actionType === 'negotiate') {
+      let drop = p.parliament >= 60 ? 18 : 11;
+      if (ev.biasType === 'joi') {
+        drop = -6;
+        state.backlash = Math.max(0, state.backlash - 7);
+        replyLine = p.id === 'qing'
+          ? `東夷の分際で生意気な書簡を寄越しおって！ 礼を欠いておるぞ！（圧力+6 / 国内保守反発-7）`
+          : `ほう、極東のサムライが我が帝国へ攘夷の啖呵を切るとは面白い。艦隊を増派しようか？（圧力+6 / 国内保守反発-7）`;
+      } else if (ev.biasType === 'western' || ev.biasType === 'clean') {
+        drop += 4;
+        replyLine = p.perceptionIdx >= 3
+          ? `文明国に相応しい見事な外交書簡だ。貴国の誠意を評価しよう。（圧力-${drop}）`
+          : `ふむ、極東にしては話の分かる担当官が出てきたな。ひとまず圧力を緩めよう。（圧力-${drop}）`;
+      } else if (ev.biasType === 'skim') {
+        drop = Math.max(4, Math.round(drop * 0.5));
+        replyLine = `接待費がずいぶん簡素だが……まあ、一応話は聞いておこう。（圧力-${drop}）`;
+      } else {
+        replyLine = `回りくどい漢文調の書簡だが、譲歩の意図は理解した。（圧力-${drop}）`;
+      }
+      p.pressure = Math.max(5, Math.min(98, p.pressure - drop));
+      if (drop > 0 && state.treatyPenalty > 0) state.treatyPenalty = Math.max(0, state.treatyPenalty - 3);
+      summary = `${p.flag}${p.name}との外交折衝が着地（圧力${drop >= 0 ? '-' + drop : '+' + Math.abs(drop)}）`;
+    } else if (ev.actionType === 'nl_books') {
+      let techGain = ev.uragaBoost ? 4 : 3;
+      let surveyBoost = ev.uragaBoost ? 42 : 35;
+      if (ev.biasType === 'skim') { techGain = 2; surveyBoost = 20; replyLine = `予算が削られていたので古い蘭書しか揃えられませんでしたよ。（調査+${surveyBoost}%・技術+${techGain}）`; }
+      else if (ev.biasType === 'joi') { techGain = 1; surveyBoost = 15; replyLine = `ずいぶん無礼な注文書でしたが、商売なので一応お売りします。（調査+${surveyBoost}%・技術+${techGain}）`; }
+      else { replyLine = `最新の蘭書と技術図面をお届けします！${ev.uragaBoost ? ' 浦賀経由で迅速にお渡しできました！' : ''}（調査+${surveyBoost}%・技術+${techGain}）`; }
+      Object.values(state.policyTech).forEach(pt => { if (pt.phase === 'surveying') pt.progress = Math.min(99, pt.progress + surveyBoost); });
+      state.techLevel = Math.min(100, state.techLevel + techGain);
+      summary = `蘭書買付稟議が着地（技術+${techGain}・進行中調査+${surveyBoost}%）`;
+    } else if (ev.actionType === 'us_arms') {
+      let milGain = 18;
+      if (ev.biasType === 'skim') { milGain = 10; replyLine = `へっへっへ、担当官殿へのリベート込みで「訳あり旧式銃」を納品したぜ！（軍事+${milGain}）`; }
+      else if (ev.biasType === 'joi') { milGain = 12; replyLine = `威勢はいいが武器は買うんだな？ まあドルと小判さえ払えば売ってやるよ！（軍事+${milGain}）`; }
+      else { replyLine = `南北戦争余剰の蒸気船とライフルを即納したぞ！ ビジネスは最高だ！（軍事+${milGain}・米圧力-6）`; }
+      state.militaryPower += milGain;
+      p.pressure = Math.max(5, p.pressure - 6);
+      summary = `米国武器購入稟議が着地（幕府軍事力+${milGain}）`;
+    } else if (ev.actionType === 'fr_loan') {
+      const cashGain = ev.biasType === 'skim' ? 65 : 90;
+      const milGain = ev.biasType === 'joi' ? 6 : 12;
+      addMoney(cashGain); state.militaryPower += milGain;
+      state.backlash = Math.min(100, state.backlash + 4);
+      shiftWesternInfluence(0, 14);
+      const uk = state.powers.find(x => x.id === 'uk');
+      if (uk) uk.pressure = Math.min(98, uk.pressure + 14);
+      const sat = state.domains.find(d => d.id === 'satsuma');
+      if (sat) sat.hiddenArmy += 6;
+      replyLine = ev.biasType === 'skim'
+        ? `借款90両を拠出したが、貴国担当官の「手数料」が随分と引かれたようだな……（実受取+${cashGain}両・軍事+${milGain} / 英圧力+14）`
+        : (ev.biasType === 'joi'
+          ? `ずいぶん無礼な書簡だが、英国を牽制するため借款だけは認めてやろう（+${cashGain}両・軍事+${milGain} / 英圧力+14）`
+          : `ナポレオン三世陛下の名において${cashGain}両と軍事顧問団を派遣する！（※英国公使が激怒・英圧力+14）`);
+      addDualLog(`フランス帝国より軍事顧問・借款${cashGain}両を受け入れ。`, `即座に+${cashGain}両・軍事+${milGain}を得たが、保守反発+4・英国激怒（英圧力+14）し薩摩への武器支援を加速させた！`);
+      summary = `仏国借款稟議が着地（+${cashGain}両・軍事+${milGain} / 英圧力+14）`;
+    } else if (ev.actionType === 'uk_lobby') {
+      const drop = ev.biasType === 'joi' ? 6 : (ev.biasType === 'western' || ev.biasType === 'clean' ? 22 : 16);
+      shiftWesternInfluence(14, 0);
+      p.pressure = Math.max(5, p.pressure - drop);
+      const sat = state.domains.find(d => d.id === 'satsuma');
+      const cho = state.domains.find(d => d.id === 'choshu');
+      if (sat) sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 6);
+      if (cho) cho.hiddenArmy = Math.max(10, cho.hiddenArmy - 5);
+      replyLine = ev.biasType === 'joi'
+        ? `挑発的な文面だったが、まあ貿易の利益は大事なので薩長への武器横流しは少し控えてやろう。（英圧力-${drop}）`
+        : `ロンドン議会も江戸幕府の統治能力を評価した。薩長への密輸船取締りを強化しよう。（英圧力-${drop}・薩長軍備抑制）`;
+      summary = `英国議会工作稟議が着地（英圧力-${drop}・薩長密輸抑制）`;
+    } else if (ev.actionType === 'ru_border') {
+      let drop = state.ezoSurveyed ? 30 : 18;
+      if (state.builtBypasses.hakodate) drop += 6;
+      if (ev.biasType === 'joi') drop = Math.max(6, drop - 10);
+      p.pressure = Math.max(5, p.pressure - drop);
+      replyLine = state.ezoSurveyed
+        ? `むう……蝦夷地の精密測量図を突きつけられては強硬に出られぬな。国境協議に応じよう。（露圧力-${drop}）`
+        : `北方国境の主張は聞き置いた。まずは一時撤収しよう。（露圧力-${drop}）`;
+      summary = `北方国境交渉稟議が着地（露圧力-${drop}）`;
+    } else if (ev.actionType === 'qing_trade') {
+      const prodGain = ev.biasType === 'skim' ? 25 : 45;
+      state.realProduction += prodGain;
+      p.pressure = Math.max(5, p.pressure - 10);
+      replyLine = `長崎での唐船通商、滞りなく完了いたした。貴国との商いは実り多きものですな。（生産+${prodGain}・清圧力-10）`;
+      summary = `唐船通商稟議が着地（商業生産+${prodGain}・清圧力-10）`;
+    }
+
+    state.chatterLog.unshift({
+      id: chatterSeq++, year: state.year, month: state.month,
+      tag: `📨 外交返書(${p.flag}${p.name})`,
+      aId: lastOff ? lastOff.id : null, aName: senderName, aPost: senderPost,
+      bId: null, bName: `${p.flag}${p.name}代表`, bPost: '先方返書',
+      lineA: ev.biasNote || `${p.name}へ大老殿の書簡を伝達いたした！`,
+      lineB: replyLine
+    });
+    if (state.chatterLog.length > 50) state.chatterLog.pop();
+    pushInbox({ category: 'tech', priority: 'normal', title: `【外交返書】${p.flag}${p.name}`, summary, body: `${ev.biasNote ? ev.biasNote + '\n' : ''}先方返書：${replyLine}` });
+    if (window.GameAudio) GameAudio.playStamp();
+  }
+
+  // 毎月の遅延外交（清情報収集・オランダ国債交渉）進行＆途中掛け合い
+  function processMonthlyEnvoys() {
+    for (let i = state.activeEnvoys.length - 1; i >= 0; i--) {
+      const ev = state.activeEnvoys[i];
+      if (ev.phase !== 'waiting') continue;
+      ev.monthsLeft = Math.max(0, (ev.monthsLeft || 0) - 1);
+
+      // 折り返し地点で途中掛け合いログを流す！
+      if (!ev.midChatterDone && ev.totalMonths >= 4 && ev.monthsLeft <= Math.floor(ev.totalMonths / 2) && ev.monthsLeft > 0) {
+        ev.midChatterDone = true;
+        if (ev.actionType === 'nl_bond') {
+          const finRoju = getOfficialAt('roju_fin');
+          state.chatterLog.unshift({
+            id: chatterSeq++, year: state.year, month: state.month,
+            tag: '💬 蘭国債交渉中',
+            aId: finRoju ? finRoju.id : null, aName: finRoju ? finRoju.name : '勝手掛老中', aPost: '勝手掛老中',
+            bId: null, bName: 'オランダ商館長', bPost: '蘭交渉団',
+            lineA: `大老殿、異国に180両も貸し付けて踏み倒されませぬか！？ 勘定方も肝を冷やしておりますぞ！`,
+            lineB: `ご安心を！ ベルギー戦費の苦境を救って頂ければ、鎖国中でも電信と大船建造の極秘技術を必ずお渡しします！（あと${ev.monthsLeft}ヶ月）`
+          });
+        } else if (ev.actionType === 'qing_intel') {
+          const nagOff = getOfficialAt('nagasaki');
+          state.chatterLog.unshift({
+            id: chatterSeq++, year: state.year, month: state.month,
+            tag: '💬 唐船風説調査中',
+            aId: nagOff ? nagOff.id : null, aName: nagOff ? nagOff.name : '長崎奉行', aPost: '長崎奉行',
+            bId: null, bName: '清国商船主', bPost: '唐人屋敷',
+            lineA: `ほう……オランダ本国がベルギーの独立戦争で戦費に窮しているという噂、確かな裏付けが取れそうだな！`,
+            lineB: `ええ、もう一息で確たる風説書が揃います。あと${ev.monthsLeft}ヶ月ほどお待ちを！`
+          });
+        }
+        if (state.chatterLog.length > 50) state.chatterLog.pop();
+      }
+
+      if (ev.monthsLeft <= 0) {
+        if (ev.actionType === 'qing_intel') {
+          state.dutchDebtKnown = true;
+          state.dutchDebtStage = 2;
+          state.realProduction += 40;
+          const q = state.powers.find(x => x.id === 'qing');
+          if (q) q.pressure = Math.max(5, q.pressure - 10);
+          addDualLog('清国商船との通商協議により唐船風説書を入手。', '【極秘情報！】ベルギー独立戦争の戦費でオランダ王国が財政難との報！ オランダ国債を引き受ければ電信の先行調査と大船建造を解放させられる！');
+          pushInbox({ category: 'tech', priority: 'urgent', title: '【清国経由の極秘情報！】オランダがベルギー戦費で金欠！', summary: 'オランダの外交欄に『💴 オランダ国債引受(180両)』が出現！ 浦賀奉行があれば交渉期間が半減＆利子UP！', body: '数ヶ月の裏取りの末、オランダ本国の財政危機を掴みました！', urgent: true });
+          if (window.GameAudio) GameAudio.playSuccess();
+        } else if (ev.actionType === 'nl_bond') {
+          state.dutchBondBought = true;
+          state.dutchDebtStage = 4;
+          const nl = state.powers.find(x => x.id === 'nl');
+          if (nl) { nl.pressure = 5; nl.treatyStatus = '国債引受・技術全面提携'; }
+          const interest = state.builtBypasses.uraga ? 4 : 3;
+          addDualLog('幕府、オランダ王国の国債180両を引き受け完了。', `【ベルギー独立戦争の隙を突いた！】財政難のオランダが感謝感激し、鎖国中でも電信の先行調査と大船建造の緩和を解禁！（毎月利子+${interest}両${state.builtBypasses.uraga ? '：浦賀奉行ボーナス！' : ''}）`);
+          pushInbox({ category: 'reform', priority: 'urgent', title: '【外交大金星！】オランダ国債引受が正式調印！', summary: `鎖国中でも電信の海外調査と大船建造の緩和が解禁！ さらに毎月利子+${interest}両！`, body: '長い交渉と掛け合いの末、見事な金融外交を成し遂げました！', urgent: true });
+          if (window.GameAudio) GameAudio.playSuccess();
+        }
+        state.activeEnvoys.splice(i, 1);
+      }
+    }
+  }
+
   function diplomacyAction(powerId, type) {
     const cdKey = `dip_${powerId}_${type}`;
     if ((state.cooldowns[cdKey] || 0) > 0) return { ok: false, msg: `外交使節の準備中（あと${state.cooldowns[cdKey]}ヶ月）` };
+    if (state.activeEnvoys.some(e => e.kind === 'dip' && e.targetId === powerId && e.actionType !== 'negotiate' && type === 'special')) {
+      return { ok: false, msg: 'すでにこの国への特別外交稟議が進行中です！' };
+    }
     const p = state.powers.find(x => x.id === powerId);
     if (!p) return { ok: false, msg: '不明' };
     const isClosedForPower = (state.openState === 'sakoku' || state.openState === 'uraga_nl') && p.id !== 'nl' && p.id !== 'qing';
@@ -1253,91 +1717,54 @@ const GameSim = (() => {
     if (type === 'negotiate') {
       if (!canAfford(70)) return { ok: false, msg: '使節費不足（70両）' };
       spendMoney(70); state.cooldowns[cdKey] = 4;
-      const drop = p.parliament >= 60 ? 18 : 10;
-      p.pressure = Math.max(5, p.pressure - drop);
-      if (state.treatyPenalty > 0) state.treatyPenalty = Math.max(0, state.treatyPenalty - 3);
-      if (window.GameAudio) GameAudio.playStamp();
-      return { ok: true, msg: `${p.name}との外交折衝成功（圧力-${drop}）` };
+      return dispatchEnvoy({ kind: 'dip', actionType: 'negotiate', targetId: p.id, targetName: p.name, label: `${p.flag}折衝` });
     }
 
-    // === 6ヶ国それぞれの固有外交コマンド ===
+    // === 6ヶ国それぞれの固有外交コマンド（Ver 2.5：すべて稟議パケット化！） ===
     if (type === 'special') {
       if (p.id === 'nl') {
         if (state.dutchDebtKnown && !state.dutchBondBought) {
+          if (state.dutchDebtStage === 3) return { ok: false, msg: 'オランダ国債の交渉がすでに進行中です！' };
           if (!canAfford(180)) return { ok: false, msg: 'オランダ国債の引受には180両が必要です' };
           spendMoney(180);
-          state.dutchBondBought = true;
-          p.pressure = 5;
-          p.treatyStatus = '国債引受・技術全面提携';
-          addDualLog('幕府、オランダ王国の国債180両を引き受け。', '【ベルギー独立戦争の隙を突いた！】財政難のオランダが感謝感激し、鎖国中でも電信の先行調査と大船建造の緩和を解禁！（毎月利子+3両）');
-          pushInbox({ category: 'reform', priority: 'urgent', title: '【外交大金星！】オランダ国債引受で電信＆大船建造が先行解禁！', summary: '鎖国中でも電信の海外調査と大船建造の緩和が可能に！ さらに毎月利子+3両！（※洋式軍制・国際特許法は全面開国後）', body: '清国経由の裏情報を活かした見事な金融外交です！', urgent: true });
-          if (window.GameAudio) GameAudio.playSuccess();
-          return { ok: true, msg: '💴 オランダ国債を引受！ 鎖国中でも電信の先行調査＆大船建造が解禁＆毎月利子+3両！' };
+          state.dutchDebtStage = 3;
+          const hasUraga = !!state.builtBypasses.uraga;
+          const delayMonths = hasUraga ? 8 : 16; // 浦賀奉行で交渉期間半減！
+          return dispatchEnvoy({ kind: 'dip', actionType: 'nl_bond', targetId: 'nl', targetName: p.name, label: '🇳🇱蘭国債', delayMonths, uragaBoost: hasUraga });
         }
-        const cost = state.openState === 'uraga_nl' ? 55 : 80;
+        const cost = (state.openState === 'uraga_nl' || state.builtBypasses.uraga) ? 55 : 80;
         if (!canAfford(cost)) return { ok: false, msg: `買付費不足（${cost}両）` };
         spendMoney(cost); state.cooldowns[cdKey] = 4;
-        let boosted = false;
-        Object.values(state.policyTech).forEach(pt => { if (pt.phase === 'surveying') { pt.progress = Math.min(99, pt.progress + 35); boosted = true; } });
-        state.techLevel = Math.min(100, state.techLevel + 3);
-        if (window.GameAudio) GameAudio.playStamp();
-        return { ok: true, msg: boosted ? '📚 蘭書・技術資料を買付！（進行中の海外調査+35%・技術+3）' : '📚 蘭書・技術資料を買付！（技術水準+3）' };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'nl_books', targetId: 'nl', targetName: p.name, label: '📚蘭書買付', uragaBoost: !!state.builtBypasses.uraga });
       }
       if (p.id === 'us') {
         if (!canAfford(100)) return { ok: false, msg: '購入費不足（100両）' };
         spendMoney(100); state.cooldowns[cdKey] = 5;
-        state.militaryPower += 18;
-        p.pressure = Math.max(5, p.pressure - 6);
-        if (window.GameAudio) GameAudio.playBuild();
-        return { ok: true, msg: '🔫 米国より型落ち蒸気船・旧式銃を即買！（幕府軍事力+18・米圧力-6）' };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'us_arms', targetId: 'us', targetName: p.name, label: '🇺🇸武器調達' });
       }
       if (p.id === 'fr') {
         state.cooldowns[cdKey] = 8;
-        addMoney(90); state.militaryPower += 10;
-        state.backlash = Math.min(100, state.backlash + 4);
-        shiftWesternInfluence(0, 14);
-        const uk = state.powers.find(x => x.id === 'uk');
-        if (uk) uk.pressure = Math.min(98, uk.pressure + 14);
-        const sat = state.domains.find(d => d.id === 'satsuma');
-        if (sat) sat.hiddenArmy += 6;
-        addDualLog('フランス帝国より軍事顧問・借款90両を受け入れ。', '即座に+90両・軍事+10を得たが、保守反発+4・英国激怒（英圧力+14）し薩摩への武器支援を加速させた！');
-        if (window.GameAudio) GameAudio.playBuild();
-        return { ok: true, msg: '💰 仏国借款+90両＆軍事+10！（代償：保守反発+4・英圧力+14・薩摩の密輸軍備+6）' };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'fr_loan', targetId: 'fr', targetName: p.name, label: '🇫🇷仏借款' });
       }
       if (p.id === 'uk') {
         if (!canAfford(90)) return { ok: false, msg: '工作費不足（90両）' };
         spendMoney(90); state.cooldowns[cdKey] = 5;
-        shiftWesternInfluence(14, 0);
-        p.pressure = Math.max(5, p.pressure - 18);
-        const sat = state.domains.find(d => d.id === 'satsuma');
-        const cho = state.domains.find(d => d.id === 'choshu');
-        if (sat) sat.hiddenArmy = Math.max(10, sat.hiddenArmy - 5);
-        if (cho) cho.hiddenArmy = Math.max(10, cho.hiddenArmy - 4);
-        if (window.GameAudio) GameAudio.playStamp();
-        return { ok: true, msg: '🎩 ロンドン議会工作成功！（英国圧力-18・薩長への武器流入抑制）' };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'uk_lobby', targetId: 'uk', targetName: p.name, label: '🇬🇧議会工作' });
       }
       if (p.id === 'ru') {
         if (!canAfford(80)) return { ok: false, msg: '交渉費不足（80両）' };
         spendMoney(80); state.cooldowns[cdKey] = 5;
-        const drop = state.ezoSurveyed ? 30 : 18;
-        p.pressure = Math.max(5, p.pressure - drop);
-        if (window.GameAudio) GameAudio.playStamp();
-        return { ok: true, msg: `🧭 北方国境画定交渉！（露圧力-${drop}${state.ezoSurveyed ? '：蝦夷測量ブースト！' : ''}）` };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'ru_border', targetId: 'ru', targetName: p.name, label: '🇷🇺北方交渉' });
       }
       if (p.id === 'qing') {
         if (!canAfford(50)) return { ok: false, msg: '通商費不足（50両）' };
         spendMoney(50); state.cooldowns[cdKey] = 5;
-        state.realProduction += 40;
-        p.pressure = Math.max(5, p.pressure - 10);
-        if (!state.dutchDebtKnown && state.year >= 1844) {
-          state.dutchDebtKnown = true;
-          addDualLog('清国商船との通商協議により唐船風説書を入手。', '【極秘情報！】ベルギー独立戦争の戦費でオランダ王国が財政難との報！ オランダ国債を引き受ければ電信の先行調査と大船建造を解放させられる！');
-          pushInbox({ category: 'tech', priority: 'urgent', title: '【清国経由の極秘情報！】オランダがベルギー戦費で金欠！', summary: 'オランダの外交欄に『💴 オランダ国債引受(180両)』が出現！ 鎖国中でも電信の先行調査と大船建造が解禁できます！', body: 'オランダ自身はプライドから隠していますが、唐船の風説書から欧州の裏事情を掴みました！', urgent: true });
-          if (window.GameAudio) GameAudio.playSuccess();
-          return { ok: true, msg: '🐉 清国経由で極秘情報入手！ オランダのベルギー戦費危機を掴んだ！（オランダ欄を確認！）' };
+        if (!state.dutchDebtKnown && state.dutchDebtStage === 0 && state.year >= 1844) {
+          state.dutchDebtStage = 1;
+          const delayMonths = state.builtBypasses.uraga ? 5 : 8;
+          return dispatchEnvoy({ kind: 'dip', actionType: 'qing_intel', targetId: 'qing', targetName: p.name, label: '🐉風説調査', delayMonths, uragaBoost: !!state.builtBypasses.uraga });
         }
-        if (window.GameAudio) GameAudio.playStamp();
-        return { ok: true, msg: '🐉 唐船通商・体面協議成功！（商業生産+40・清圧力-10）' };
+        return dispatchEnvoy({ kind: 'dip', actionType: 'qing_trade', targetId: 'qing', targetName: p.name, label: '🐉唐船通商' });
       }
     }
     return { ok: false, msg: '不明' };
@@ -1469,10 +1896,32 @@ const GameSim = (() => {
       return { ok: false, msg: `${dom.name}の親幕度は上限（${cap}%）に達しています${cap < 100 ? '（過去の摘発による遺恨が残っています）' : ''}` };
     }
     spendMoney(60); state.cooldowns[cdKey] = 4;
-    const gain = (dom.group === 'neutral' || dom.group === 'gosanke') ? 15 : 7;
-    addDomainLoyalty(dom, gain);
-    if (window.GameAudio) GameAudio.playStamp();
-    return { ok: true, msg: `${dom.name}への多数派工作成功（親幕+${gain}%${cap < 100 ? ` / 上限${cap}%` : ''}）` };
+    const shortDom = dom.name.replace(/（.*）/, '');
+    return dispatchEnvoy({ kind: 'dom', actionType: 'lobby', targetId: dom.id, targetName: dom.name, label: `🍶${shortDom}` });
+  }
+
+  // Ver 2.5：後半の資金シンク＆裏切り防止（大藩への軍資金貸付・軍備支援：150両）
+  function fundDomainLoan(domainId) {
+    const cdKey = `loan_${domainId}`;
+    if ((state.cooldowns[cdKey] || 0) > 0) return { ok: false, msg: `軍資金貸付の準備中（あと${state.cooldowns[cdKey]}ヶ月）` };
+    const dom = state.domains.find(d => d.id === domainId);
+    if (!dom || !canAfford(150)) return { ok: false, msg: '軍資金貸付には150両が必要です' };
+    spendMoney(150); state.cooldowns[cdKey] = 8;
+    const shortDom = dom.name.replace(/（.*）/, '');
+    return dispatchEnvoy({ kind: 'dom', actionType: 'loan', targetId: dom.id, targetName: dom.name, label: `💰${shortDom}貸付` });
+  }
+
+  // Ver 2.5：後半の資金シンク（幕府直轄・緊急洋式軍備＆伝習隊増強：160両）
+  function reinforceBakufuArmy() {
+    if ((state.cooldowns.reinforce_army || 0) > 0) return { ok: false, msg: `臨時軍備調達の手配中（あと${state.cooldowns.reinforce_army}ヶ月）` };
+    if (!canAfford(160)) return { ok: false, msg: '緊急洋式軍備調達には160両が必要です' };
+    spendMoney(160);
+    state.cooldowns.reinforce_army = 6;
+    const bonus = state.builtBypasses.kobusho ? 26 : 18;
+    state.militaryPower += bonus;
+    addDualLog('幕府金庫より緊急洋式軍備・伝習隊増強（160両）を実施。', `潤沢な財政を投じて最新鋭ライフル・砲隊を緊急調達！ 幕府実戦力+${bonus}${state.builtBypasses.kobusho ? '（講武所ブースト！）' : ''}！`);
+    if (window.GameAudio) GameAudio.playBuild();
+    return { ok: true, msg: `⚔ 緊急洋式軍備・伝習隊を増強！（幕府軍事力+${bonus}）` };
   }
 
   function toggleSpyNetwork(domainId) {
@@ -1679,12 +2128,12 @@ const GameSim = (() => {
   }
 
   // ノード間の物理距離ベース通信速度（長崎は超低速！ 電信網実装で一気に高速化！）
-  function getEdgeSpeed(fromId, toId, isPolicy, isIncident) {
+  function getEdgeSpeed(fromId, toId, isPolicy, isIncident, isEnvoy = false) {
     const d1 = (GameData.NODE_DISTANCES && GameData.NODE_DISTANCES[fromId]) || 1.0;
     const d2 = (GameData.NODE_DISTANCES && GameData.NODE_DISTANCES[toId]) || 1.0;
     const dist = Math.max(d1, d2);
     const effectiveDist = state.canPause ? (1.0 + (dist - 1.0) * 0.18) : dist;
-    const base = isPolicy ? 0.72 : (isIncident ? 0.95 : 1.15);
+    const base = isPolicy ? 0.72 : (isEnvoy ? 0.85 : (isIncident ? 0.95 : 1.15));
     return Math.max(0.14, base / effectiveDist);
   }
 
@@ -2029,15 +2478,25 @@ const GameSim = (() => {
         lineB = `先ほど江戸の町人から「お偉いお武家様も大変だなあ」と同情されて、団子を差し入れられましたわい！`;
       }
     } else if (doitsuOff && r < 0.40) {
-      // 🇩🇪 独逸式（プロイセン流）の掛け合い！
+      // 🇩🇪 独逸式（プロイセン流）の掛け合い！（Ver 2.5：分岐B［JPN］マルチバース匂わせ追加）
       a = doitsuOff; b = pick(active.filter(x => x.id !== a.id)); tag = '🇩🇪 独逸式';
-      lineA = `${b.name}殿、英国流の議会は下剋上、仏国流の革命は危険です！ プロイセン独逸式こそ朱子学の名分論と富国強兵を両立する完成形ですぞ！`;
-      lineB = b.school === 'eigaku' ? `それでは藩閥と官僚の独善になりませぬか？ 議会の監査が必要ですぞ！` : `なるほど……大名の格式を保ったまま強兵できるなら、譜代衆も納得しますな！`;
+      if (Math.random() < 0.5) {
+        lineA = `${b.name}殿、もし我らが敗れて賊軍になれば、勝った雄藩が新しい幕府（中央閥）を牛耳り、今度は我らが外様のように冷遇され続ける羽目になるぞ……！`;
+        lineB = `ぞっとせぬ話ですな……。だからこそ、我らの手でプロイセン流の近代軍制と秩序を先に整えねばなりませぬ！`;
+      } else {
+        lineA = `${b.name}殿、英国流の議会は下剋上、仏国流の革命は危険です！ プロイセン独逸式こそ朱子学の名分論と富国強兵を両立する完成形ですぞ！`;
+        lineB = b.school === 'eigaku' ? `それでは藩閥と官僚の独善になりませぬか？ 議会の監査が必要ですぞ！` : `なるほど……大名の格式を保ったまま強兵できるなら、譜代衆も納得しますな！`;
+      }
     } else if (eigakuOff && futsugakuOff && r < 0.44) {
-      // 開国後の「🇬🇧 英式派 vs 🇫🇷 仏式派」イデオロギー論争！
+      // 開国後の「🇬🇧 英式派 vs 🇫🇷 仏式派」イデオロギー論争！（Ver 2.5：分岐C［CIC］マルチバース匂わせ追加）
       a = eigakuOff; b = futsugakuOff; tag = '⚔ 英式vs仏式';
-      lineA = `${b.name}殿、フランス流の官営独占では国が硬直しますぞ！ 英国流の自由貿易と議会政治こそ19世紀の覇道です！`;
-      lineB = `甘いぞ${a.name}殿！ 列強に呑まれぬためには、ナポレオン流の中央集権と官営軍需工場で一気に国を固めるしかないのだ！`;
+      if (Math.random() < 0.5) {
+        lineA = `${b.name}殿、フランス流の急進革命など真似てみろ！ 幕府も朝廷も古法も焼き払った末に、民は移り気だ、その場の気分で政をするなど許されんぞ！`;
+        lineB = `極論を申すな${a.name}殿！ 私が申しているのはナポレオン流の中央集権官僚と精鋭養成（グランゼコール）であって、無責任な暴民政治ではないわ！`;
+      } else {
+        lineA = `${b.name}殿、フランス流の官営独占では国が硬直しますぞ！ 英国流の自由貿易と議会政治こそ19世紀の覇道です！`;
+        lineB = `甘いぞ${a.name}殿！ 列強に呑まれぬためには、ナポレオン流の中央集権と官営軍需工場で一気に国を固めるしかないのだ！`;
+      }
     } else if (eifutsuOff && r < 0.48) {
       // 開国後の洋学（英式・仏式）布教シーン！
       a = eifutsuOff; b = pick(active.filter(x => x.id !== a.id)); tag = a.school === 'futsugaku' ? '🇫🇷 仏式布教' : '🇬🇧 英式布教';
@@ -2119,11 +2578,13 @@ const GameSim = (() => {
 
     for (let i = state.packets.length - 1; i >= 0; i--) {
       const p = state.packets[i];
-      const spd = getEdgeSpeed(p.fromId, p.toId, !!p.policyRunId, !!p.incidentId);
+      const spd = getEdgeSpeed(p.fromId, p.toId, !!p.policyRunId, !!p.incidentId, !!p.envoyId);
       p.progress += scaledDt * spd;
       if (p.progress >= 1) {
         if (p.policyRunId) {
           advancePolicyRun(p.policyRunId);
+        } else if (p.direction === 'envoy' && p.envoyId) {
+          advanceEnvoyPacket(p);
         } else if (p.direction === 'relay' && p.customRoute) {
           // 実務たらい回し案件がノードへ到達 → その部署のキャパを物理的に消費！
           if (p.incidentId) {
@@ -3001,10 +3462,11 @@ const GameSim = (() => {
     state.realProduction = Math.max(150, Math.round(state.realProduction + prodDelta));
     state.realGdp = state.nominalKoku + state.realProduction;
 
+    processMonthlyEnvoys();
     // 歳入歳出（重点方針ボーナス ＆ 不平等条約損失 ＆ 小判流出を実体化！）
     const fiscalMult = state.activeMandate === 'fiscal' ? 1.15 : 1.0;
     const incomeRice = Math.max(8, Math.round((22 + (state.ricePrice - 1.0) * 18 + state.controlRate * 0.22) * fiscalMult));
-    const incomeCommerce = Math.round((6 + state.realProduction * 0.018) * fiscalMult) + (state.dutchBondBought ? 3 : 0);
+    const incomeCommerce = Math.round((6 + state.realProduction * 0.018) * fiscalMult) + (state.dutchBondBought ? (state.builtBypasses.uraga ? 4 : 3) : 0);
     const incomeTariff = state.openState === 'sakoku' ? 0 : (state.treatyRevised ? 22 : (state.patentUnlocked ? 9 : 3));
     const expOoku = Math.round(state.budget.ooku * 0.16);
     const expSecurity = Math.round(state.budget.security * 0.15);
@@ -3250,6 +3712,124 @@ const GameSim = (() => {
     }
     state.controlRate = Math.round((ctrlKoku / totalKoku) * 100);
 
+    // ★Ver 2.5：1863年・会津藩＆新選組（壬生浪士組）結成＆資金投入イベント！
+    if (state.year >= 1863 && !state.triggeredPopups.aizu_shinsengumi && !state.activePopup && !state.councilActive && !state.pendingDecision) {
+      state.triggeredPopups.aizu_shinsengumi = true;
+      const aizu = state.domains.find(d => d.id === 'aizu');
+      state.activePopup = {
+        id: 'aizu_shinsengumi',
+        title: `【京都守護職・${state.year}年】会津藩より『新選組（壬生浪士組）』編成の上申！`,
+        body: `京都の治安悪化と過激尊王浪士の暗躍に対し、京都守護職・会津藩（松平容保）より「幕府軍資金を投じて精鋭の浪士隊『新選組』を編成・洋式武装させたい」との上申が届きました。<br>潤沢な幕府財政を投じれば、京都の治安と鳥羽・伏見での幕府・会津戦力を劇的に底上げできます！`,
+        choices: [
+          {
+            label: '🔥 200両を特例投入！ 会津藩配下に精鋭『新選組（洋式武装＋剣客隊）』を全力編成！（会津軍備+26・幕府軍事+14・京過激-15・決戦+28 / 反発+4）',
+            apply: (s) => {
+              spendMoney(200);
+              s.shinsengumiFormed = true;
+              s.shinsengumiLevel = 2;
+              if (aizu) { aizu.hiddenArmy += 26; addDomainLoyalty(aizu, 12); }
+              s.militaryPower += 14;
+              s.court.lower = Math.max(5, s.court.lower - 15);
+              s.edoSecurity = Math.min(100, s.edoSecurity + 8);
+              s.backlash = Math.min(100, s.backlash + 4);
+              addDualLog('京都守護職・会津藩配下に精鋭警備隊『新選組』を正式編成（200両投入）。', '誠の旗印のもと最強の治安・戦闘部隊が誕生！ 京都の過激派を制圧し、決戦時の会津・幕府戦力が強化された！');
+              return '【誠の旗印！】200両を投じて精鋭『新選組』を編成！ 会津軍備+26・幕府軍事+14・京都過激派-15（保守反発+4）！';
+            }
+          },
+          {
+            label: '⚔ 80両で『壬生浪士組』を小規模に組織する（会津軍備+14・幕府軍事+6・京過激-8・決戦+14）',
+            apply: (s) => {
+              spendMoney(80);
+              s.shinsengumiFormed = true;
+              s.shinsengumiLevel = 1;
+              if (aizu) { aizu.hiddenArmy += 14; addDomainLoyalty(aizu, 6); }
+              s.militaryPower += 6;
+              s.court.lower = Math.max(5, s.court.lower - 8);
+              addDualLog('会津藩配下に『壬生浪士組（新選組）』を編成（80両投入）。', '限られた予算ながら京都の浪士取締りと会津藩の戦力強化に成功した！');
+              return '80両で『壬生浪士組』を編成！ 会津軍備+14・幕府軍事+6・京都過激派-8！';
+            }
+          },
+          {
+            label: '🚫 浪士に武力を預けるのは危険！ 既存の京都所司代のみで対応（資金温存・保守反発-4）',
+            apply: (s) => {
+              s.backlash = Math.max(0, s.backlash - 4);
+              return '浪士隊の編成を見送り、予算を温存した（保守反発-4）。';
+            }
+          }
+        ]
+      };
+      if (window.GameAudio) GameAudio.playHyoshigi();
+    }
+
+    // ★Ver 2.5：保守反発高騰時の「民衆支持・治安低下」突発イベント（ハード時のヒリヒリ感！）
+    const unrestThresh = isHard ? 52 : 64;
+    if (state.backlash >= unrestThresh && !(state.cooldowns.backlash_unrest > 0) && !state.activePopup && !state.councilActive && !state.pendingDecision) {
+      const chance = isHard ? 0.24 : 0.12;
+      if (Math.random() < chance) {
+        state.cooldowns.backlash_unrest = isHard ? 9 : 14;
+        const isFakeNews = Math.random() < 0.55;
+        if (isFakeNews) {
+          const moodDrop = isHard ? 13 : 10;
+          state.activePopup = {
+            id: `backlash_fake_${state.year}_${state.month}`,
+            title: `【保守反発の余波】江戸市中に「幕府は異国へ国を売った！」のフェイク瓦版が大流行！`,
+            body: `保守派の反発（現在 ${Math.round(state.backlash)}）が限界に近づき、何者かが「大老が異人へ米と金座を売り渡した」という悪質な怪文書（瓦版）を江戸中にばら撒きました！ 放置すれば庶民支持が大きく崩れます！`,
+            choices: [
+              {
+                label: '💰 60両で町奉行と火消しを総動員し、瓦版屋を一斉摘発＆正確な御触書を配布する（庶民支持-3で鎮火）',
+                apply: (s) => {
+                  spendMoney(60);
+                  s.commonerMood = Math.max(0, s.commonerMood - 3);
+                  return '60両を投じて怪文書を迅速に押収！ 庶民支持の低下を最小限（-3）に食い止めた！';
+                }
+              },
+              {
+                label: `🙈 予算を惜しんで静観する（庶民支持-${moodDrop}・江戸治安-5）`,
+                apply: (s) => {
+                  s.commonerMood = Math.max(0, s.commonerMood - moodDrop);
+                  s.edoSecurity = Math.max(0, s.edoSecurity - 5);
+                  return `怪文書が江戸中に広まり、町民の幕府不信が一気に噴出した！（庶民支持-${moodDrop}・江戸治安-5）`;
+                }
+              }
+            ]
+          };
+        } else {
+          const hasShin = state.shinsengumiLevel > 0;
+          const secDrop = isHard ? 12 : 9;
+          const moodDrop = isHard ? 9 : 7;
+          state.activePopup = {
+            id: `backlash_riot_${state.year}_${state.month}`,
+            title: `【保守反発の余波】過激攘夷浪士が江戸市中で焼き討ち・狼藉事件！`,
+            body: `高まる保守派の不満（現在 ${Math.round(state.backlash)}）に煽られた過激浪士の一団が、横浜貿易商の江戸出店を襲撃・放火しました！${hasShin ? '<br><strong style="color:#38bdf8">⚔ 新選組（壬生浪士組）の分遣隊が即座に急行可能です！</strong>' : ''}`,
+            choices: [
+              {
+                label: hasShin
+                  ? '⚔ 新選組の精鋭を投入して即時鎮圧！（無料・治安-3・庶民支持-2で制圧！）'
+                  : '💰 70両で江戸市中へ臨時警備隊を急派し鎮圧する（治安-4・庶民支持-3）',
+                apply: (s) => {
+                  if (!hasShin) spendMoney(70);
+                  s.edoSecurity = Math.max(0, s.edoSecurity - (hasShin ? 3 : 4));
+                  s.commonerMood = Math.max(0, s.commonerMood - (hasShin ? 2 : 3));
+                  return hasShin
+                    ? '【新選組の電光石火！】誠の羽織が過激浪士を一網打尽にし、江戸の被害を最小限に食い止めた！'
+                    : '70両の臨時警備で浪士団を鎮圧した！（江戸治安-4・庶民支持-3）';
+                }
+              },
+              {
+                label: `🙈 事なかれ主義で被害届をもみ消す（江戸治安-${secDrop}・庶民支持-${moodDrop}）`,
+                apply: (s) => {
+                  s.edoSecurity = Math.max(0, s.edoSecurity - secDrop);
+                  s.commonerMood = Math.max(0, s.commonerMood - moodDrop);
+                  return `浪士の狼藉を放置した結果、江戸市中の治安と庶民の信頼が大きく傷ついた！（治安-${secDrop}・庶民支持-${moodDrop}）`;
+                }
+              }
+            ]
+          };
+        }
+        if (window.GameAudio) GameAudio.playWarning();
+      }
+    }
+
     // ★1866年以降の薩長倒幕クライマックス『鳥羽・伏見の戦い』！（ハードモードでは挙兵ラインが大幅上昇！）
     if (state.year >= 1866 && !state.triggeredPopups.toba_fushimi && !state.activePopup && !state.councilActive && !state.pendingDecision) {
       const sat = state.domains.find(d => d.id === 'satsuma');
@@ -3263,16 +3843,17 @@ const GameSim = (() => {
         state.triggeredPopups.toba_fushimi = true;
         const gosankeD = state.domains.find(d => d.id === 'gosanke_d');
         const aizuPower = aizu ? Math.round(aizu.hiddenArmy * 0.45 + aizu.loyalty * 0.12) : 15;
+        const shinsengumiPower = (state.shinsengumiLevel || 0) * 14;
         const gosankePower = (gosankeD && (gosankeD.loyalty >= 65 || state.governanceMode === 'gosanke' || state.governanceMode === 'diet')) ? Math.round(gosankeD.hiddenArmy * 0.35) : 0;
-        const bakufuTotal = army.effectivePower + aizuPower + gosankePower;
+        const bakufuTotal = army.effectivePower + aizuPower + shinsengumiPower + gosankePower;
         state.activePopup = {
           id: 'toba_fushimi',
           title: state.ritsuryoV2Adopted
             ? `【緊急決戦！ ${state.year}年・薩長武装蜂起（鳥羽・伏見）】薩長連合軍が京都で反乱挙兵！`
             : `【緊急決戦！ ${state.year}年・鳥羽・伏見の戦い】薩長倒幕軍が京都で挙兵！`,
           body: state.ritsuryoV2Adopted
-            ? `御庭番の警戒も及ばず、新律令政府に反発した薩摩・長州の連合軍（推定戦力 ${rebelArmy}）が京都で武装蜂起しました！（太政官軍 ${army.effectivePower} ＋ 会津藩 ${aizuPower}${gosankePower > 0 ? ` ＋ 御三家支援 ${gosankePower}` : ''} ＝ 総戦力 ${bakufuTotal}）`
-            : `御庭番の警戒も及ばず、薩摩・長州の連合軍（推定戦力 ${rebelArmy}）が錦の御旗を掲げて倒幕挙兵しました！（幕府軍 ${army.effectivePower} ＋ 会津藩 ${aizuPower}${gosankePower > 0 ? ` ＋ 御三家支援 ${gosankePower}` : ''} ＝ 総戦力 ${bakufuTotal}）`,
+            ? `御庭番の警戒も及ばず、新律令政府に反発した薩摩・長州の連合軍（推定戦力 ${rebelArmy}）が京都で武装蜂起しました！（太政官軍 ${army.effectivePower} ＋ 会津藩 ${aizuPower}${shinsengumiPower > 0 ? ` ＋ 新選組精鋭 ${shinsengumiPower}` : ''}${gosankePower > 0 ? ` ＋ 御三家支援 ${gosankePower}` : ''} ＝ 総戦力 ${bakufuTotal}）`
+            : `御庭番の警戒も及ばず、薩摩・長州の連合軍（推定戦力 ${rebelArmy}）が錦の御旗を掲げて倒幕挙兵しました！（幕府軍 ${army.effectivePower} ＋ 会津藩 ${aizuPower}${shinsengumiPower > 0 ? ` ＋ 新選組精鋭 ${shinsengumiPower}` : ''}${gosankePower > 0 ? ` ＋ 御三家支援 ${gosankePower}` : ''} ＝ 総戦力 ${bakufuTotal}）`,
           choices: [
             {
               label: `⚔ 幕府軍＋会津藩で正面迎撃する（幕府戦力 ${bakufuTotal} vs 薩長 ${rebelArmy}）`,
@@ -3342,7 +3923,8 @@ const GameSim = (() => {
         let rebelArmy = (sat ? sat.hiddenArmy : 40) + (cho ? cho.hiddenArmy : 40);
         const aizuPow = aizu ? Math.round(aizu.hiddenArmy * 0.45 + aizu.loyalty * 0.10) : 15;
         const sendaiPow = sendai && sendai.loyalty >= 45 ? Math.round(sendai.hiddenArmy * 0.40 + sendai.loyalty * 0.08) : 0;
-        let allyBonus = aizuPow + sendaiPow + (state.builtBypasses.hakodate ? 18 : 0);
+        const shinsengumiPow = (state.shinsengumiLevel || 0) * 14;
+        let allyBonus = aizuPow + sendaiPow + shinsengumiPow + (state.builtBypasses.hakodate ? 18 : 0);
 
         // ★御三家（運営引入れなら100%幕府方／独裁時は水戸公次第で分裂・寝返り！ 育成済み軍事力も反映！）
         const gArmy = gosanke ? gosanke.hiddenArmy : 25;
@@ -3638,8 +4220,8 @@ const GameSim = (() => {
     getDisplayTreasury, canAfford, saveIronman, hasIronmanSave, loadIronman, clearIronman,
     openRecommendations, selectRecommendation, canChangeOfficialAt, getValidParents, rerouteNode, buildBypass, canAdoptGovernance, adoptGovernance, purgeGovernance, setMandate, expandNodeStaff, emergencyOvertime, shredNodeQueue,
     startSurvey, startTest, issuePolicy, decidePolicy, startIntroTutorial, executeAdminAction,
-    openUragaForDutch, declareOpenCountry, diplomacyAction, checkTreatyRevisionRequirements, upgradeArmyTier,
-    lobbyDomain, toggleSpyNetwork, strikeExposedDomain, setBudget,
+    openUragaForDutch, declareOpenCountry, diplomacyAction, checkTreatyRevisionRequirements, upgradeArmyTier, reinforceBakufuArmy,
+    lobbyDomain, fundDomainLoan, toggleSpyNetwork, strikeExposedDomain, setBudget,
     openCouncil, closeCouncil, toggleCouncilProposal, resolvePopup, clearUnreadInbox, update, togglePause, setSpeed, computeScore, determineFinalPolity, generateAltHistoryText
   };
 })();

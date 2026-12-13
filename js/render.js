@@ -393,14 +393,16 @@ const GameRender = (() => {
       const pt = getOrthogonalPoint(a, b, midY, p.progress);
       const docDef = GameData.DOC_TYPES[p.docType] || GameData.DOC_TYPES.fin;
 
-      if (p.policyRunId) {
+      if (p.policyRunId || p.envoyId) {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.30)';
+        ctx.fillStyle = p.envoyId
+          ? (p.docType === 'pol' ? 'rgba(124, 58, 237, 0.35)' : 'rgba(220, 38, 38, 0.35)')
+          : 'rgba(234, 88, 12, 0.30)';
         ctx.fill();
       }
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, p.policyRunId ? 8.5 : 6.5, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, (p.policyRunId || p.envoyId) ? 8.5 : 6.5, 0, Math.PI * 2);
       ctx.fillStyle = docDef.color;
       ctx.fill();
       ctx.strokeStyle = '#f8fafc';
@@ -418,7 +420,9 @@ const GameRender = (() => {
         ctx.font = 'bold 9px sans-serif';
         const iw = ctx.measureText(p.incidentLabel).width + 10;
         roundRect(ctx, pt.x - iw / 2, pt.y - 22, iw, 14, 5);
-        ctx.fillStyle = p.docType === 'dip' ? '#b91c1c' : '#be185d';
+        ctx.fillStyle = p.envoyId
+          ? (p.docType === 'pol' ? '#6d28d9' : '#0369a1')
+          : (p.docType === 'dip' ? '#b91c1c' : '#be185d');
         ctx.fill();
         ctx.strokeStyle = '#fef2f2';
         ctx.lineWidth = 0.8;
