@@ -88,18 +88,33 @@
     const isDebugMode = (() => {
       try { return new URLSearchParams(window.location.search).get('debug') === '1'; } catch (e) { return false; }
     })();
+    const isArchiveFullUnlocked = () => {
+      if (isDebugMode) return true;
+      try { return localStorage.getItem('taisei_ringi_r2_unlocked') === '1'; } catch (e) { return false; }
+    };
+    const isArchivePreviewUnlocked = () => {
+      if (isArchiveFullUnlocked()) return true;
+      if (window.RitsuryoArchive && RitsuryoArchive.getMultiverseState) {
+        const mv = RitsuryoArchive.getMultiverseState();
+        if (mv && mv.taisei && mv.taisei.cleared) return true;
+      }
+      return false;
+    };
     const syncArchiveUnlockBtn = () => {
       const btn = $('btnStartArchive');
       if (!btn) return;
-      let unlocked = isDebugMode;
-      if (!unlocked) {
-        try { unlocked = localStorage.getItem('taisei_ringi_r2_unlocked') === '1'; } catch (e) {}
-      }
-      btn.disabled = !unlocked;
-      btn.textContent = unlocked
+      const full = isArchiveFullUnlocked();
+      const preview = isArchivePreviewUnlocked();
+      btn.disabled = !preview;
+      btn.textContent = full
         ? (isDebugMode ? '📖 21世紀・律令2.0資料集 [DEBUG]' : '📖 21世紀・律令2.0資料集')
-        : '🔒 ？？？（隠し真エンド到達で解放）';
-      btn.title = unlocked ? '律令v2.0隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』を開く' : 'ある隠し真エンドへ到達すると解放されます';
+        : (preview ? '📖 律令2.0資料集（第0章 試し読み）' : '🔒 ？？？（クリアで第0章解放 / 真エンドで全解放）');
+      btn.title = full
+        ? '律令v2.0隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』を開く'
+        : (preview ? '第0章（イントロ）を試し読みできます（隠し真エンド到達で全章解放）' : 'エンディング到達で第0章試し読み、隠し真エンド到達で全章解放されます');
+      if ($('multiverseStatusBar') && window.RitsuryoArchive && RitsuryoArchive.renderMultiverseBadgeHtml) {
+        $('multiverseStatusBar').innerHTML = RitsuryoArchive.renderMultiverseBadgeHtml();
+      }
     };
     syncArchiveUnlockBtn();
 
@@ -500,7 +515,24 @@
   function renderPolicies() {
     const s = GameSim.getState();
     const wrap = $('leftPolicies');
-    const html = GameData.POLICIES.map(pol => {
+    let r2HintHtml = '';
+    if (s.ritsuryoV2RouteUnlocked && !s.ritsuryoV2Adopted && !s.triggeredPopups.toba_fushimi && !s.boshinWar) {
+      const r2Count = s.officials.filter(o => o.alive && !o.retired && o.assigned && o.school === 'ritsuryo2').length;
+      const sageStatus = r2Count >= 2 ? '<span style="color:#4ade80;font-weight:700">✅ 達成</span>' : (r2Count === 1 ? '<span style="color:#fde047;font-weight:700">🌱 萌芽中</span>' : '<span style="color:#94a3b8">未達</span>');
+      const treatyStatus = s.openState === 'equal' ? '<span style="color:#4ade80;font-weight:700">✅ 達成</span>' : '<span style="color:#94a3b8">未達</span>';
+      const courtStatus = (s.court && s.court.upper >= 80) ? '<span style="color:#4ade80;font-weight:700">✅ 達成</span>' : '<span style="color:#94a3b8">未達</span>';
+      r2HintHtml = `
+        <div class="card" style="border-color:#ec4899;background:rgba(46,10,30,0.72);margin-bottom:8px;padding:8px 10px">
+          <div style="font-size:12px;font-weight:700;color:#fbcfe8;margin-bottom:4px">⛩ 律令再興の極秘要件（上様内諾済）</div>
+          <div style="font-size:11px;color:#e2e8f0;line-height:1.65">
+            ・賢人覚醒（清廉な国学実務家）：${sageStatus}<br/>
+            ・無血の対等外交（条約改正）：${treatyStatus}<br/>
+            ・朝廷との深き調和（公武合体）：${courtStatus}
+          </div>
+        </div>
+      `;
+    }
+    const html = r2HintHtml + GameData.POLICIES.map(pol => {
       const pt = s.policyTech[pol.id];
       const status = s.completedPolicies[pol.id];
       const running = s.activePolicyRuns.some(r => r.policyId === pol.id);
@@ -1441,10 +1473,31 @@
     const prev = GameSim.getOfficialAt(nodeId);
     const isEmergency = !s.councilActive && !!prev;
 
+    const transferCandidates = s.officials.filter(o =>
+      o.alive && !o.retired && o.assigned && o.assigned !== nodeId && o.assigned !== 'tairou'
+    );
+    const transferHtml = transferCandidates.length ? `
+      <div style="margin-top:12px;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:6px">
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px">🔀 現職官僚から横滑り異動${prev ? '（両部署の担当を入れ替え）' : '（移動元は空席になります）'}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="selTransferOfficial" style="flex:1;min-width:220px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:6px 8px;font-size:12px">
+            ${transferCandidates.map(o => {
+              const fromN = GameSim.getNode(o.assigned);
+              const fit = !node.requiredOrigins || node.requiredOrigins.includes(o.origin);
+              const sch = GameData.SCHOOLS[o.school];
+              return `<option value="${o.id}">${o.name}（現：${fromN ? fromN.short : '配属済'} / ${sch ? sch.label : o.school}）${fit ? ' ✅家格適格' : ' ⚠家格不適合(反発+4)'}</option>`;
+            }).join('')}
+          </select>
+          <button id="btnDoTransferOfficial" class="btn-secondary" style="border-color:#38bdf8;color:#bae6fd;padding:6px 12px;font-size:12px">${prev ? '🔀 入れ替え異動' : '🔀 ここへ異動'}</button>
+        </div>
+      </div>
+    ` : '';
+
     $('recommendTitle').textContent = `👤 ${node.name} — 3派閥からの推薦人事`;
     $('recommendBody').innerHTML = `
-      <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">
-        ${prev ? `現任：<strong>${prev.name}</strong>（定期大評定につき無料交代）` : '<strong style="color:#fca5a5">現在空席（無料配属可能）</strong>'}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;margin-bottom:8px">
+        <span>${prev ? `現任：<strong>${prev.name}</strong>（定期大評定につき無料交代）` : '<strong style="color:#fca5a5">現在空席（無料配属可能）</strong>'}</span>
+        <button id="btnRerollRec" class="btn-secondary" style="padding:4px 10px;font-size:11.5px;border-color:#f59e0b;color:#fde68a" ${rec.rerolled ? 'disabled' : ''}>${rec.rerolled ? '🔄 今年の再選考済み' : '🔄 候補を再選考（反発+2・年1回）'}</button>
       </div>
       <div class="rec-grid">
         ${rec.choices.map((ch, idx) => {
@@ -1479,6 +1532,7 @@
           `;
         }).join('')}
       </div>
+      ${transferHtml}
     `;
 
     $('recommendBody').querySelectorAll('[data-rec-idx]').forEach(btn => {
@@ -1492,6 +1546,29 @@
         refreshAllUI();
       });
     });
+    const btnReroll = $('btnRerollRec');
+    if (btnReroll) {
+      btnReroll.addEventListener('click', () => {
+        const res = GameSim.rerollRecommendations(nodeId);
+        showToast(res.msg);
+        if (res.ok) openRecommendModal(nodeId);
+        refreshAllUI();
+      });
+    }
+    const btnTransfer = $('btnDoTransferOfficial');
+    if (btnTransfer) {
+      btnTransfer.addEventListener('click', () => {
+        const selEl = $('selTransferOfficial');
+        if (!selEl || !selEl.value) return;
+        const res = GameSim.transferOfficialToNode(selEl.value, nodeId);
+        showToast(res.msg);
+        if (res.ok) {
+          $('recommendModal').classList.add('hidden');
+          if (GameSim.getState().councilActive) renderCouncilBody();
+        }
+        refreshAllUI();
+      });
+    }
 
     $('recommendModal').classList.remove('hidden');
   }
@@ -1905,18 +1982,31 @@
     const modal = $('archiveModal');
     const tabsEl = $('archiveTabs');
     const bodyEl = $('archiveBody');
-    const chapters = (window.RitsuryoArchive && RitsuryoArchive.CHAPTERS) || [];
+    const chapters = (window.RitsuryoArchive && (RitsuryoArchive.getChapters ? RitsuryoArchive.getChapters() : RitsuryoArchive.CHAPTERS)) || [];
     if (!modal || !tabsEl || !bodyEl || !chapters) return;
+    const isFull = (() => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get('debug') === '1' || sp.get('multiverse') === 'all') return true;
+        return localStorage.getItem('taisei_ringi_r2_unlocked') === '1';
+      } catch (e) { return false; }
+    })();
     if (tabId) activeArchiveTab = tabId;
     const cur = chapters.find(c => c.id === activeArchiveTab) || chapters[0];
     activeArchiveTab = cur.id;
 
-    tabsEl.innerHTML = chapters.map(c =>
-      `<button class="sub-tab ${c.id === activeArchiveTab ? 'active' : ''}" data-arch-tab="${c.id}">${c.tab}</button>`
-    ).join('');
+    tabsEl.innerHTML = chapters.map(c => {
+      const locked = !isFull && c.id !== 'intro';
+      return `<button class="sub-tab ${c.id === activeArchiveTab ? 'active' : ''}" data-arch-tab="${c.id}" style="${locked ? 'opacity:0.65' : ''}">${locked ? '🔒 ' : ''}${c.tab}</button>`;
+    }).join('');
     tabsEl.querySelectorAll('[data-arch-tab]').forEach(btn => {
       btn.addEventListener('click', () => openArchiveModal(btn.dataset.archTab));
     });
+    const pdfBtn = $('btnPrintArchivePdf');
+    if (pdfBtn) {
+      pdfBtn.disabled = !isFull;
+      pdfBtn.title = isFull ? '全章をA4印刷・PDF保存します' : '隠し真エンド到達で全章PDF保存が解放されます';
+    }
 
     const editionNote = (window.RitsuryoArchive && RitsuryoArchive.EDITION_NOTE) || '皇紀二千六百八十六年 文部省（大学寮）検定済';
     const curIdx = chapters.findIndex(c => c.id === cur.id);
@@ -1928,14 +2018,26 @@
         ${nextCh ? `<button class="btn-primary" data-arch-nav="${nextCh.id}" style="background:#991b1b;color:#fff">次の章へ：${nextCh.tab} ▶</button>` : '<span style="font-size:11.5px;color:#78716c">―― 最終章・了 ――</span>'}
       </div>
     `;
-    bodyEl.innerHTML = `
-      <div class="arch-chapter-title">${cur.title}</div>
-      ${cur.cards.map(card => `
+    const isCurLocked = !isFull && cur.id !== 'intro';
+    const cardsHtml = isCurLocked
+      ? `
+        <div class="arch-card" style="text-align:center;padding:24px 16px">
+          <div class="arch-card-head" style="justify-content:center;color:#991b1b">🔒 この章は隠し真エンド到達で解放されます</div>
+          <p style="font-size:13px;color:#44403c;line-height:1.75;margin:10px 0">
+            現在は<strong>第0章（イントロ）試し読みモード</strong>です。<br/>
+            開国前に和風奇跡改革（江戸ウルトラC）を複数成し遂げ、上様の御前問答から<strong>「新律令・太政官制（RitsuryoOS v2.0）」</strong>へ到達すると、全10章＋PDF保存が完全解放されます。
+          </p>
+        </div>
+      `
+      : cur.cards.map(card => `
         <div class="arch-card">
           <div class="arch-card-head">${card.head}</div>
           <div>${card.body}</div>
         </div>
-      `).join('')}
+      `).join('');
+    bodyEl.innerHTML = `
+      <div class="arch-chapter-title">${cur.title}</div>
+      ${cardsHtml}
       ${navHtml}
       <div class="archive-colophon">
         <div><strong>${editionNote}</strong></div>
@@ -2096,10 +2198,13 @@
     if (isR2TrueEnd) {
       try { localStorage.setItem('taisei_ringi_r2_unlocked', '1'); } catch (e) {}
     }
+    if (window.RitsuryoArchive && RitsuryoArchive.markTaiseiCleared) {
+      RitsuryoArchive.markTaiseiCleared(isR2TrueEnd);
+    }
 
     const r2ArchiveBtnHtml = isR2TrueEnd
       ? `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-primary" style="background:#be185d;border-color:#f472b6">📖 隠し真エンド特典：『21世紀・律令2.0日本 社会科資料集』を読む</button></div>`
-      : '';
+      : `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-secondary" style="border-color:#db2777;color:#fbcfe8">📖 律令2.0資料集（第0章 試し読み）</button><div style="font-size:11px;color:#f9a8d4;margin-top:4px">※噂：開国前に「江戸ウルトラC（和風奇跡改革）」を複数成し遂げると、上様から特別な御前問答が……</div></div>`;
 
     const worldlineLead = isR2TrueEnd
       ? 'あなたが守り抜いた律令OS［分岐A：ERE］の150年後は上の『社会科資料集』に記されている。もし歴史が別の道——プロイセン流の近代軍制・官僚国家［分岐B：JPN］や、幕府も朝廷も廃した急進革命の高度ポピュリズム社会［分岐C：CIC］——へ分岐していたら、150年後の現場はどうなっていたのか？'

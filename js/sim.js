@@ -100,6 +100,7 @@ const GameSim = (() => {
       miraclePolicies: [],         // 施行済みの「江戸ウルトラC（奇跡の和風ローカライズ）」実績リスト
       miracleCountAtOpen: -1,      // 開国時点での江戸ウルトラC達成数（2個以上で上様の御前問答が解禁！）
       ritsuryoV2RouteUnlocked: false, // 上様の御前問答で「古来の教えを信じる(A)」を選んだか（律令v2.0ルートON）
+      r2AwakenPity: 0, // 律令v2.0賢人覚醒の漸増ピティ（基本9%＋未覚醒ごとに+3%）
       ritsuryoV2Adopted: false,  // 律令v2.0（新律令・徳川太政官制）正式布告フラグ
       hakoneEkidenActive: false, // 「諸大名対抗・箱根駅伝」成立フラグ（各藩の軍事力順位が可視化！）
       armyTier: 0,
@@ -362,14 +363,85 @@ const GameSim = (() => {
     if (!node) return null;
     if (!canChangeOfficialAt(nodeId)) return null;
     if (!state.recCache) state.recCache = {};
+    if (!state.recRerolled) state.recRerolled = {};
     const cacheKey = `${state.year}_${nodeId}`;
     let choices = state.recCache[cacheKey];
     if (!choices) {
       choices = GameData.generateThreeRecommendations(node, state);
       state.recCache[cacheKey] = choices;
     }
-    state.activeRecommendations = { nodeId, choices };
+    state.activeRecommendations = { nodeId, choices, rerolled: !!state.recRerolled[cacheKey] };
     return state.activeRecommendations;
+  }
+
+  // 推薦候補の年1回リロール（反発+2で別候補を再選考）
+  function rerollRecommendations(nodeId) {
+    const node = getNode(nodeId);
+    if (!node || !canChangeOfficialAt(nodeId)) return { ok: false, msg: '再選考できません' };
+    if (!state.recCache) state.recCache = {};
+    if (!state.recRerolled) state.recRerolled = {};
+    const cacheKey = `${state.year}_${nodeId}`;
+    if (state.recRerolled[cacheKey]) return { ok: false, msg: 'この部署の推薦再選考は今年すでに実施済みです' };
+    const prevChoices = state.recCache[cacheKey] || [];
+    const excludeIds = prevChoices.map(c => c.official && c.official.id).filter(Boolean);
+    const nextChoices = GameData.generateThreeRecommendations(node, state, excludeIds);
+    state.recCache[cacheKey] = nextChoices;
+    state.recRerolled[cacheKey] = true;
+    state.backlash = Math.min(100, state.backlash + 2);
+    state.activeRecommendations = { nodeId, choices: nextChoices, rerolled: true };
+    saveIronman();
+    return { ok: true, msg: `🔄 ${node.short}の推薦候補を再選考しました（保守反発 +2）` };
+  }
+
+  // 既任官僚の横滑り異動（対象ノードに現任がいれば入れ替え、空席なら移動元を空席化）
+  function transferOfficialToNode(officialId, targetNodeId) {
+    const targetNode = getNode(targetNodeId);
+    const mover = state.officials.find(o => o.id === officialId && o.alive && !o.retired);
+    if (!targetNode || !mover) return { ok: false, msg: '異動対象が見つかりません' };
+    if (!canChangeOfficialAt(targetNodeId)) return { ok: false, msg: '🔒 通常時は空席補充のみ可能です（現職交代は定期大評定で！）' };
+    if (mover.assigned === targetNodeId) return { ok: false, msg: 'すでにその部署へ配属済みです' };
+    if (mover.assigned === 'tairou') return { ok: false, msg: '大老自身は異動できません' };
+
+    const fromNodeId = mover.assigned;
+    const fromNode = fromNodeId ? getNode(fromNodeId) : null;
+    const prevAtTarget = getOfficialAt(targetNodeId);
+
+    // 入れ替え（スワップ）または空席移動
+    if (prevAtTarget) {
+      prevAtTarget.assigned = fromNode ? fromNode.id : null;
+      if (fromNode) {
+        fromNode.overloadMonths = 0;
+        fromNode.graceMonths = 3;
+      }
+    }
+    mover.assigned = targetNodeId;
+    targetNode.overloadMonths = 0;
+    targetNode.graceMonths = 3;
+
+    const originFit = !targetNode.requiredOrigins || targetNode.requiredOrigins.includes(mover.origin);
+    let backlashNote = '';
+    if (!originFit) {
+      state.backlash = Math.min(100, state.backlash + 4);
+      backlashNote = '（家格不適合のため保守反発 +4）';
+    }
+    if (state.recCache) delete state.recCache[`${state.year}_${targetNodeId}`];
+    state.activeRecommendations = null;
+    recalcAllCapacities();
+    saveIronman();
+    if (window.GameAudio) GameAudio.playStamp();
+
+    const swapMsg = prevAtTarget && fromNode
+      ? `🔀 ${mover.name}を${targetNode.short}へ異動し、${prevAtTarget.name}を${fromNode.short}へ入れ替えました${backlashNote}`
+      : `🔀 ${mover.name}を${fromNode ? fromNode.short + 'から' : ''}${targetNode.short}へ横滑り異動しました${backlashNote}`;
+    pushInbox({
+      category: 'personnel', priority: 'normal',
+      title: `【横滑り異動】${targetNode.short} ← ${mover.name}`,
+      summary: swapMsg,
+      body: prevAtTarget && fromNode
+        ? `${fromNode.short}と${targetNode.short}の担当官僚を入れ替え、両部署へ着任猶予（3ヶ月）を付与しました。`
+        : `${fromNode ? fromNode.short + 'は空席となりました。必要に応じて補充してください。' : '待機中から配属されました。'}`
+    });
+    return { ok: true, msg: swapMsg };
   }
 
   function selectRecommendation(nodeId, choiceIdx) {
@@ -485,18 +557,27 @@ const GameSim = (() => {
     if (mode === 'diet') spendMoney(120);
 
     // 既存の合議ノードを一旦撤去 ＆ 進行中稟議ルートからも安全除去
-    state.nodes = state.nodes.filter(n => n.id !== 'gosanke_council' && n.id !== 'daimyo_diet');
-    state.officials.forEach(o => { if (o.assigned === 'gosanke_council' || o.assigned === 'daimyo_diet') o.assigned = null; });
+    const removedGov = ['gosanke_council', 'daimyo_diet'];
+    state.nodes = state.nodes.filter(n => !removedGov.includes(n.id));
+    state.officials.forEach(o => { if (removedGov.includes(o.assigned)) o.assigned = null; });
     for (const run of state.activePolicyRuns || []) {
       if (Array.isArray(run.route)) {
-        run.route = run.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        run.route = run.route.filter(id => !removedGov.includes(id));
         if (run.stepIndex >= run.route.length - 1) run.stepIndex = Math.max(0, run.route.length - 2);
       }
     }
     for (const ev of state.activeEnvoys || []) {
       if (Array.isArray(ev.route)) {
-        ev.route = ev.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        ev.route = ev.route.filter(id => !removedGov.includes(id));
         if (ev.routeIdx >= ev.route.length - 1) ev.routeIdx = Math.max(0, ev.route.length - 2);
+      }
+    }
+    for (const p of state.packets || []) {
+      if (removedGov.includes(p.fromId)) p.fromId = 'tairou';
+      if (removedGov.includes(p.toId)) p.toId = 'tairou';
+      if (Array.isArray(p.customRoute)) {
+        p.customRoute = p.customRoute.filter(id => !removedGov.includes(id));
+        if (p.routeIdx >= p.customRoute.length - 1) p.routeIdx = Math.max(0, p.customRoute.length - 2);
       }
     }
 
@@ -574,18 +655,27 @@ const GameSim = (() => {
   function purgeGovernance() {
     if (!state || state.governanceMode === 'dictatorship') return { ok: false, msg: 'すでに大老独裁体制です' };
     const oldMode = state.governanceMode;
-    state.nodes = state.nodes.filter(n => n.id !== 'gosanke_council' && n.id !== 'daimyo_diet');
-    state.officials.forEach(o => { if (o.assigned === 'gosanke_council' || o.assigned === 'daimyo_diet') o.assigned = null; });
+    const removedGov = ['gosanke_council', 'daimyo_diet'];
+    state.nodes = state.nodes.filter(n => !removedGov.includes(n.id));
+    state.officials.forEach(o => { if (removedGov.includes(o.assigned)) o.assigned = null; });
     for (const run of state.activePolicyRuns || []) {
       if (Array.isArray(run.route)) {
-        run.route = run.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        run.route = run.route.filter(id => !removedGov.includes(id));
         if (run.stepIndex >= run.route.length - 1) run.stepIndex = Math.max(0, run.route.length - 2);
       }
     }
     for (const ev of state.activeEnvoys || []) {
       if (Array.isArray(ev.route)) {
-        ev.route = ev.route.filter(id => id !== 'gosanke_council' && id !== 'daimyo_diet');
+        ev.route = ev.route.filter(id => !removedGov.includes(id));
         if (ev.routeIdx >= ev.route.length - 1) ev.routeIdx = Math.max(0, ev.route.length - 2);
+      }
+    }
+    for (const p of state.packets || []) {
+      if (removedGov.includes(p.fromId)) p.fromId = 'tairou';
+      if (removedGov.includes(p.toId)) p.toId = 'tairou';
+      if (Array.isArray(p.customRoute)) {
+        p.customRoute = p.customRoute.filter(id => !removedGov.includes(id));
+        if (p.routeIdx >= p.customRoute.length - 1) p.routeIdx = Math.max(0, p.customRoute.length - 2);
       }
     }
     for (const n of state.nodes) {
@@ -902,16 +992,29 @@ const GameSim = (() => {
         phrase = '桜吹雪で一件落着（大逆転！）';
       }
     } else if (currentNodeId === 'gosanke_council') {
-      delta = 8; offId = off ? off.id : null;
+      offId = off ? off.id : null;
+      if (off) run.involvedIds.push(off.id);
+      const h = off ? off.hidden : null;
+      const chairMod = h
+        ? Math.round((h.edoOs - 5) * 0.7 + (h.greed - 4) * 0.5 - (h.skill - 6) * 0.7) + (off.school === 'ritsuryo2' ? -3 : (off.school === 'rangaku' || off.school === 'eigaku' ? -1 : 0))
+        : 0;
+      delta = Math.max(3, Math.min(14, 8 + chairMod));
       actorName = `御三家合議所：${off ? off.name : '尾張・紀伊・水戸三家'}`;
-      comment = `「御三家合議所にて三家が協議……『徳川宗家の格式と先例を損ねぬよう慎重に』と守旧の付帯条件を付けた！」`;
+      comment = `「御三家合議所にて議長・${off ? off.name : '三家代表'}が協議を取りまとめ……『徳川宗家の格式と先例を損ねぬよう慎重に』と守旧の付帯条件を付けた！（議長調整により歪み+${delta}）」`;
       phrase = '御三家の守旧付帯条件';
     } else if (currentNodeId === 'daimyo_diet') {
-      delta = 10; offId = off ? off.id : null;
+      offId = off ? off.id : null;
+      if (off) run.involvedIds.push(off.id);
+      const h = off ? off.hidden : null;
+      const chairMod = h
+        ? Math.round((h.edoOs - 5) * 0.7 + (h.greed - 4) * 0.5 - (h.skill - 6) * 0.7) + (off.school === 'ritsuryo2' ? -3 : (off.school === 'rangaku' || off.school === 'eigaku' ? -1 : 0))
+        : 0;
+      delta = Math.max(4, Math.min(16, 10 + chairMod));
+      const loyalGain = (h && h.skill >= 7) ? 3 : 2;
       actorName = `大名議会：${off ? off.name : '諸藩代表議会'}`;
-      comment = `「大名議会にて諸藩代表が激論＆根回し……『諸藩の利害を折衷する妥協修正案』を多数決で可決した！（妥協歪み+10・諸藩親幕+2）」`;
+      comment = `「大名議会にて議長・${off ? off.name : '諸藩代表'}のもと激論＆根回し……『諸藩の利害を折衷する妥協修正案』を多数決で可決した！（議長調整により歪み+${delta}・諸藩親幕+${loyalGain}）」`;
       phrase = '大名議会の折衷修正案';
-      state.domains.forEach(d => { d.loyalty = Math.min(100, d.loyalty + 2); });
+      state.domains.forEach(d => { d.loyalty = Math.min(100, d.loyalty + loyalGain); });
     } else if (!off) {
       delta = 38; actorName = `${node.short}（空席！）`;
       comment = `「責任者不在のため、${run.lastPost}の『${run.lastPhrase || pol.name}』を下役が前例丸写しで処理した…」`;
@@ -2506,7 +2609,101 @@ const GameSim = (() => {
       lineB = b.school === 'shushi'
         ? `夷狄の理屈を城内に持ち込むな！ 四書五経に書かれておらぬ制度など邪道なり！`
         : (b.school === 'rangaku' ? `むっ、蘭学を旧式とは聞き捨てならんが……確かに貿易居留地からの英仏の勢いは凄まじいですな。` : `同感です！ 19世紀の帝国システムを一気に導入しましょう！`);
-    } else if (greedyOff && r < 0.60) {
+    } else if ((state.openState === 'unequal' || state.openState === 'equal') && r < 0.60) {
+      // 開国後の4大イデオロギー掛け合い：「⚖ いくいてぃ」「🔭 近代化」「🏯 四民平等」「📜 こんすてぃとーしょん」
+      a = pick(active); b = pick(active.filter(x => x.id !== a.id));
+      const topicRoll = Math.random();
+      if (topicRoll < 0.25) {
+        tag = '⚖ いくいてぃ論争';
+        const eqPrompts = [
+          `${b.name}殿、貿易居留地の洋書に『いくおりてぃ（平等）』『いくいてぃ（公平）』なる横文字が頻出するのだが……いったい何のことでござろうな？`,
+          `${b.name}殿、異国人は口を開けば『いくいてぃ（公平）』『いがりて（平等）』と騒ぎ立てるが、あれは我らの言う“公明正大”とどう違うのだ？`,
+          `${b.name}殿、西洋の『いくいてぃ』とやらは、要するに漢の末に曹操が出した『唯才令（出自も徳行も問わず才覚だけで採る）』と同じことではござらぬか？`
+        ];
+        lineA = pick(eqPrompts);
+        if (b.school === 'ritsuryo2') {
+          lineB = `出自を問わぬ点は曹操の『唯才令』に通じましょうが、徳なき才は国を腐らせますぞ！ 我らの『いくいてぃ』とは、出自を問わず元服と開拓で務めを果たした者を等しく公民と認め、上に立つ者ほど重い徳と切腹の責を負う「分に応じた釣合い」のことなり！`;
+        } else if (b.school === 'doitsugaku') {
+          lineB = `法と戸籍の上では皆平等に扱い、敗者も殺さず枠内へ収める――だが実際の政と軍は規律ある中央の秩序と序列で回す。それが国を割らぬための『いくいてぃ』というものでござるよ！`;
+        } else if (b.school === 'futsugaku') {
+          lineB = `仏蘭西の『いがりて』とは、家格も戸籍も資格も一切問わず、生まれた者すべてへ無条件に同じ権利と一票を配ることぞ！ 古い身分と門地を焼き払ってこそ真の平等なのだ！`;
+        } else if (b.school === 'eigaku') {
+          lineB = `英国の『いくいてぃ』とは、商いと法の土俵を誰に対しても揃えることでござる。乱世に才覚と努力で稼いだ者が勝つ――ある意味では曹操の『唯才令』に一番近いやもしれませぬな！`;
+        } else if (b.school === 'kokugaku') {
+          lineB = `異国の横文字など借りずとも、帝のもと一君万民、みな等しく民草として仕えるのが古来の姿！ ……もっとも、務めを果たさぬ遊民まで甘やかす謂れはありませぬがな。`;
+        } else if (b.school === 'rangaku') {
+          lineB = `蘭書で調べたところ『釣合い・衡平』と訳すようですな。……ただ異国人同士でも、英吉利と仏蘭西では真逆の意味で使っているらしく、通詞も頭を抱えておりましたぞ。`;
+        } else {
+          lineB = `めっそうもない！ 徳を問わぬ曹操の『唯才令』など乱世の覇道ぞ！ 家格の秩序を保ちつつ、才と徳ある者へ在任中だけ役高を補う吉宗公の『足高の制』こそ、我が国古来の最も粋な『いくいてぃ』ではござらぬか！`;
+        }
+      } else if (topicRoll < 0.50) {
+        tag = '🔭 近代化とは何ぞや';
+        const modPrompts = [
+          `${b.name}殿、大老は盛んに『近代化』と仰るが……そもそも何が成されれば近代化なのでござろうな？ 蒸気船と洋服を揃えれば済む話でもござるまい？`,
+          `${b.name}殿、欧米と同じ制度へ塗り替えるのが近代化なのか、それとも我が国の積年の病を治すのが近代化なのか……貴殿はどう思われる？`
+        ];
+        lineA = pick(modPrompts);
+        if (b.school === 'ritsuryo2') {
+          lineB = `欧米の猿真似など近代化ではござらぬ！ 「千年の法統を止めず、飢饉でも民を誰一人飢えさせず、上に立つ者の腐敗を根絶する」――それこそが真の近代化であり、西洋の技術はそのための道具に過ぎませぬ！`;
+        } else if (b.school === 'doitsugaku') {
+          lineB = `列強に喰われず独立を守り抜くことこそ近代化の第一義よ！ 内戦で国を割らず、敗者も殺さず連邦の枠内へ収め、自前の製鉄所と精強な正規軍を築いてこそ、初めて欧米と対等に渡り合えるのだ！`;
+        } else if (b.school === 'futsugaku') {
+          lineB = `古い身分と家門の鎖から一人ひとりの個人を解き放ち、知性と行政効率を極限まで高めることこそ近代化よ！ 欧米の先進文明と寸分違わぬ基準へ刷新せねば、いつまでも封建の暗黒から抜け出せぬぞ！`;
+        } else if (b.school === 'eigaku') {
+          lineB = `世界標準の法と商いの仕組みへ合わせ、港と市場を世界へ開くことこそ近代化でござるよ。孤立して独自の流儀に閉じこもっていては、いずれ世界の富から取り残されますぞ！`;
+        } else if (b.school === 'kokugaku') {
+          lineB = `異国かぶれの『近代化』など本末転倒よ！ 帝のもと古来の道義を正し、夷狄に侮られぬ国の背骨を立て直すことこそ肝要でござる！`;
+        } else if (b.school === 'rangaku') {
+          lineB = `まずは測量・医学・造船・簿記といった実学を泥臭く積み上げることでしょうな。理屈より先に、飢えと疫病と黒船を防ぐ実務の道具を揃えるのが近代化と心得ますぞ！`;
+        } else {
+          lineB = `『近代化』と申しても、二百六十年の太平を壊しては元も子もありませぬ。先例と仁政の土台を崩さず、蔵を充たして民を安んじることこそ政の根本ではござらぬか？`;
+        }
+      } else if (topicRoll < 0.75) {
+        tag = '🏯 四民平等の本音';
+        const classPrompts = [
+          `${b.name}殿、近ごろ『四民平等』などと威勢のよい言葉が流行っておるが……我ら武家や御用達衆が、本当に百姓・町人と全く同じ身分になって世が治まるものかのう？`,
+          `${b.name}殿、もし身分制度を解いて『四民平等』にしたら、いざ黒船や内乱が起きたとき、誰が命を張って国と民を守るのだ？`
+        ];
+        lineA = pick(classPrompts);
+        if (b.school === 'ritsuryo2') {
+          lineB = `勘違いなさるな！ 我らの四民平等とは武士を落とすことではなく、学識・開拓・技能で元服を果たした農工商を「農士・技術士・学士」として武士と対等な公民へ引き上げることよ！ もちろん重い責務と家門の徳は一生背負ってもらうがな！`;
+        } else if (b.school === 'doitsugaku') {
+          lineB = `列強と戦うには百姓・町人からも兵と税を徴収せねば足りませぬゆえ、法と戸籍の上では『四民平等』と掲げるほかありませぬ。……もっとも、中央の参謀と官僚の座は我ら旧武家と学閥が握っておけば秩序は揺らぎませぬよ。`;
+        } else if (b.school === 'futsugaku') {
+          lineB = `古い家禄と門地など重荷でしかありませぬ！ 身分制度を丸ごと廃し、仏蘭西流の高等学院を出た一握りの精鋭が平等な市民を導く――その方がよほど我ら有能な者の才覚が活きますぞ！`;
+        } else if (b.school === 'eigaku') {
+          lineB = `身分で商いや出世を縛るから国が富まぬのですよ！ 身分を解いて自由競争にすれば、結局は資本と教養を持つ我ら武家・豪商が議会と商社を率いることになる――何も恐れることはござらぬ！`;
+        } else if (b.school === 'kokugaku') {
+          lineB = `帝から見れば公家も武家も百姓もひとしく赤子よ！ ……とはいえ、読み書きも礼節も知らぬ者にいきなり国政を任せるわけにもいかず、やはり修養と元服の筋目は要りましょうな。`;
+        } else if (b.school === 'rangaku') {
+          lineB = `西洋とて『平等』を謳いながら、実態は貴族院と資産家の選挙権でしっかり線引きをしておるようですぞ。……まあ、我ら武家が食禄だけで遊んでいられる時代が終わるのは確かでしょうな。`;
+        } else {
+          lineB = `武士が帯刀と家禄を許されておるのは、いざという時に真っ先に命を捨てる務めがあるからこそよ！ 責務もなしに権利だけ『四民平等』と申されては、我ら武門の立つ瀬がござらぬわ！`;
+        }
+      } else {
+        tag = '📜 こんすてぃとーしょん';
+        const constPrompts = [
+          `${b.name}殿、異国公使が「近代国家には『こんすてぃとーしょん（憲法）』が必須だ」と説いておったが……要するに我が国の『武家諸法度』や『御定書』とは何が違うのだ？`,
+          `${b.name}殿、『こんすてぃとーしょん』とは「国の根本の理」だそうだが……そんなものを紙に書いて縛ったら、いざという時に将軍家や幕閣の手足が縛られはせぬか？`
+        ];
+        lineA = pick(constPrompts);
+        if (b.school === 'ritsuryo2') {
+          lineB = `何を今さら異国から教わる必要がありましょうや！ 我が国には聖徳太子の『十七条憲法』と七百一年製の『大宝律令』がすでに千年無停止で動いておりますぞ！ 古法へ省令を当てて刷新すれば、それが世界最古の『こんすてぃとーしょん』なり！`;
+        } else if (b.school === 'doitsugaku') {
+          lineB = `プロイセン流の『欽定憲法』こそが答えでござる！ 民衆が勝手に作る契約書ではなく、君主が国の秩序として下賜し、皇室を最終調停の要に据えつつ宰相と参謀本部が国を守る――これなら国体も軍制も揺るぎませぬ！`;
+        } else if (b.school === 'futsugaku') {
+          lineB = `古臭い律令も武家諸法度も今すぐ焼き捨て、仏蘭西流の「市民の契約書」として白紙から『こんすてぃとーしょん』を書き起こすのです！ 君主の大権も特権階級もすべて廃し、民の意思で書き換えられる法こそ近代憲法ぞ！`;
+        } else if (b.school === 'eigaku') {
+          lineB = `面白いことに、英吉利には一冊の成文憲法すらないそうでござるよ！ 『マグナ・カルタ』以来の古法と議会の判例を積み重ねて王権を縛り、商いと自由を守る――それが英国流の『こんすてぃとーしょん』だとか。`;
+        } else if (b.school === 'kokugaku') {
+          lineB = `異国のように王と民が疑い合って紙に誓約書を書くなど浅ましい話よ！ 我が国は神代より続く皇統そのものが国体であり、一片の紙切れで書き尽くせるものではござらぬ！`;
+        } else if (b.school === 'rangaku') {
+          lineB = `蘭書では「国憲・根本法」と訳しますな。……要は「時の権力者が気まぐれで法を曲げぬための約束事」だそうですが、なるほど、それがないと西洋の銀行は国債を買ってくれぬらしいですぞ！`;
+        } else {
+          lineB = `異国の紙切れで国を縛るまでもござらぬ！ 「天は上にあり、地は下にあり」という上下定分の理を守り、上に立つ者が『克己復礼』を貫けば、東照神君の諸法度のもと世はおのずから治まるのでござるよ！`;
+        }
+      }
+    } else if (greedyOff && r < 0.66) {
       // 強欲キャラの密談・賄賂シーン（閻魔帳『利権・粉飾』の推理ヒント！）
       a = greedyOff; b = pick(active.filter(x => x.id !== a.id)); tag = '💰 利権密談';
       if (b.hidden.greed >= 7) {
@@ -2570,7 +2767,12 @@ const GameSim = (() => {
 
   function update(dt) {
     if (!state || !state.started || state.ended) return;
-    if (state.councilActive || state.activePopup || state.pendingDecision) return;
+    // マニュアル・閻魔帳・推薦・番付・資料集など閲覧系モーダルが開いている間は電信開通前でも自動ポーズ
+    const hasOpenUiModal = typeof document !== 'undefined' && ['manualModal', 'enmaModal', 'recommendModal', 'rankingModal', 'archiveModal'].some((id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    });
+    if (state.councilActive || state.activePopup || state.pendingDecision || hasOpenUiModal) return;
     if (state.paused && state.canPause) return;
 
     const scaledDt = dt * state.speed;
@@ -3087,7 +3289,7 @@ const GameSim = (() => {
         if (window.GameAudio) GameAudio.playHyoshigi();
       } else if (GameData.RANDOM_EVENTS && Math.random() < 0.14) {
         // Step 2：突発イベント（A案 / B案 / 🙈 担当部署へ丸投げ放置！）
-        const ev = GameData.RANDOM_EVENTS.find(e => state.year >= e.minYear && !state.triggeredPopups[e.id]);
+        const ev = GameData.RANDOM_EVENTS.find(e => state.year >= e.minYear && (!e.requireOpen || state.openState !== 'sakoku') && !state.triggeredPopups[e.id]);
         if (ev) {
           state.triggeredPopups[ev.id] = true;
           const buildLeaveApply = (eventDef) => (s) => {
@@ -3578,7 +3780,9 @@ const GameSim = (() => {
       }
     }
     const machiOff = getOfficialAt('machi');
-    state.reportedSecurity = (machiOff && machiOff.hidden.coverup >= 7) ? Math.min(95, state.edoSecurity + 22) : Math.round(state.edoSecurity);
+    const kitaOff = getOfficialAt('kita_machi');
+    const hasSecCoverup = (machiOff && machiOff.hidden.coverup >= 7) || (kitaOff && kitaOff.hidden.coverup >= 7);
+    state.reportedSecurity = hasSecCoverup ? Math.min(95, Math.round(state.edoSecurity) + 22) : Math.round(state.edoSecurity);
 
     // 尊王感染（公家出向者がいると組織内に広がる。ただし朝廷上層部と良好なら抑制＆反発微減）
     for (const n of state.nodes) {
@@ -3618,19 +3822,27 @@ const GameSim = (() => {
           pushInbox({ category: 'reform', priority: 'normal', title: `【思想進化】${deCand.name}が「🇩🇪 独逸式（プロイセン流）」へ覚醒！`, summary: '英国議会や仏国革命を嫌い、大名の格式と官僚秩序を保つプロイセン流の近代化を掲げ始めました。', body: '領邦連邦軍・国家保護カルテルなど独逸式バイアスで決裁します。' });
         }
       }
-      if (state.ritsuryoV2RouteUnlocked && state.year >= 1856 && Math.random() < 0.09) {
+      if (state.ritsuryoV2RouteUnlocked && state.year >= 1856) {
         // 上様の御前問答で「古来の教えを信じる」を選びルートON済みの場合のみ覚醒！
         // 1人目：高能力(skill>=7)かつ無私(greed<=4)な国学賢人 → ⛩ 律令v2.0 へ覚醒！
         // 2人目以降：1人目の律令v2.0賢人に触発され、skill>=7 && greed<=5 の国学派も進歩覚醒！
+        // 漸増ピティ：対象者が配属中の月は基本9%＋外れるごとに毎月+3%累積（最大100%）
         const existingR2 = state.officials.filter(o => o.alive && !o.retired && o.assigned && o.school === 'ritsuryo2');
         const r2Cand = existingR2.length === 0
           ? state.officials.find(o => o.alive && !o.retired && o.assigned && o.school === 'kokugaku' && o.hidden.skill >= 7 && o.hidden.greed <= 4)
           : state.officials.find(o => o.alive && !o.retired && o.assigned && o.school === 'kokugaku' && o.hidden.skill >= 7 && o.hidden.greed <= 5);
         if (r2Cand) {
-          r2Cand.school = 'ritsuryo2';
-          const isSecond = existingR2.length >= 1;
-          addDualLog(`${r2Cand.name}が聖徳太子の冠位十二階と大宝律令の再解釈論を上申。`, `【賢人覚醒！】${isSecond ? `${existingR2[0].name}に触発された` : '上様の御前問答と和風改革の実績に感銘を受けた'}国学派${r2Cand.name}が「⛩ 律令v2.0（復古モダン）」へ覚醒！（現在 ${existingR2.length + 1}名）`);
-          pushInbox({ category: 'reform', priority: 'urgent', title: `【賢人覚醒！】${r2Cand.name}が「⛩ 律令v2.0（復古モダン）」へ進化！（${existingR2.length + 1}名目）`, summary: isSecond ? '律令v2.0を掲げる賢人が2名揃いました！ 戦火なき対等外交と朝廷との深き調和（公武合体80+）が整えば、古来の法統を刷新する歴史的奏上が叶うかもしれません……！' : '高能力かつ無私な国学派が「冠位十二階v2.0」に開眼！ 志を同じくするもう1名の賢人が現れれば、大宝律令そのものを現代へ蘇らせる道が拓けそうです。', body: '文書稟議・複式簿記・株式会社・洋式軍制・条約改正で律令v2.0の奇跡逆転が発動します！', urgent: true });
+          const pity = state.r2AwakenPity || 0;
+          const prob = Math.min(1.0, 0.09 + pity * 0.03);
+          if (Math.random() < prob) {
+            state.r2AwakenPity = 0;
+            r2Cand.school = 'ritsuryo2';
+            const isSecond = existingR2.length >= 1;
+            addDualLog(`${r2Cand.name}が聖徳太子の冠位十二階と大宝律令の再解釈論を上申。`, `【賢人覚醒！】${isSecond ? `${existingR2[0].name}に触発された` : '上様の御前問答と和風改革の実績に感銘を受けた'}国学派${r2Cand.name}が「⛩ 律令v2.0（復古モダン）」へ覚醒！（現在 ${existingR2.length + 1}名）`);
+            pushInbox({ category: 'reform', priority: 'urgent', title: `【賢人覚醒！】${r2Cand.name}が「⛩ 律令v2.0（復古モダン）」へ進化！（${existingR2.length + 1}名目）`, summary: isSecond ? '律令v2.0を掲げる賢人が2名揃いました！ 戦火なき対等外交と朝廷との深き調和（公武合体80+）が整えば、古来の法統を刷新する歴史的奏上が叶うかもしれません……！' : '高能力かつ無私な国学派が「冠位十二階v2.0」に開眼！ 志を同じくするもう1名の賢人が現れれば、大宝律令そのものを現代へ蘇らせる道が拓けそうです。', body: '文書稟議・複式簿記・株式会社・洋式軍制・条約改正で律令v2.0の奇跡逆転が発動します！', urgent: true });
+          } else {
+            state.r2AwakenPity = pity + 1;
+          }
         }
       }
     }
@@ -4030,7 +4242,7 @@ const GameSim = (() => {
     }
   }
 
-  // === 最終国体エンディング判定（全10種！） ===
+  // === 最終国体エンディング判定（全11種！） ===
   function determineFinalPolity() {
     if (state.isAssassinated) {
       return { id: 'assassinated', badge: '暗殺バッド', color: '#dc2626', name: '桜田門外の変・暗黒の幕末分裂', summary: `${state.year}年、大老の暗殺により江戸幕府の統制は一夜にして崩壊した。` };
@@ -4218,7 +4430,7 @@ const GameSim = (() => {
   return {
     createInitialState, getState, getNode, getOfficialAt, getArmyStatus,
     getDisplayTreasury, canAfford, saveIronman, hasIronmanSave, loadIronman, clearIronman,
-    openRecommendations, selectRecommendation, canChangeOfficialAt, getValidParents, rerouteNode, buildBypass, canAdoptGovernance, adoptGovernance, purgeGovernance, setMandate, expandNodeStaff, emergencyOvertime, shredNodeQueue,
+    openRecommendations, rerollRecommendations, selectRecommendation, transferOfficialToNode, canChangeOfficialAt, getValidParents, rerouteNode, buildBypass, canAdoptGovernance, adoptGovernance, purgeGovernance, setMandate, expandNodeStaff, emergencyOvertime, shredNodeQueue,
     startSurvey, startTest, issuePolicy, decidePolicy, startIntroTutorial, executeAdminAction,
     openUragaForDutch, declareOpenCountry, diplomacyAction, checkTreatyRevisionRequirements, upgradeArmyTier, reinforceBakufuArmy,
     lobbyDomain, fundDomainLoan, toggleSpyNetwork, strikeExposedDomain, setBudget,

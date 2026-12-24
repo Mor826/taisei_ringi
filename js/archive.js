@@ -141,7 +141,7 @@ const RitsuryoArchive = (() => {
         {
           head: '📊 IMFを泣かせる「GDP算出不能」構造 ＆ 主計寮『国富・兵站白書』',
           body: `
-            <p class="arch-note">EREは国際基準のGDPでは実態を可視化できない。①『雑徭』による無償インフラ維持、②大家族の内部経済（育児・介護・教育の自家消費＝GDP上はゼロ円）、③博多限定のIFRS変換と外貨を稼ぐ気のなさによる為替歪み、④利益でなく「徳の蓄積」を最大化する非貨幣的インセンティブの4要素が抜け落ち、IMFからは<strong>「EREのGDPはおそらく世界3位から30位程度でしょう」</strong>という幅広い予測が出されている。</p>
+            <p class="arch-note">EREは国際基準のGDPでは実態を可視化できない。①『雑徭』による無償インフラ維持、②大家族の内部経済（育児・介護・教育の自家消費＝GDP上はゼロ円）、③博多限定のIFRS変換と外貨を稼ぐ気のなさによる為替歪み、④利益でなく「徳の蓄積」を最大化する非貨幣的インセンティブの4要素が抜け落ち、IMFからは<strong>「EREのGDPはおそらく世界3位から30位程度でしょう」</strong>という幅広い予測が出されている。さらに、これら統計外の非貨幣経済とコンテナ直接バーターにより、海外の計量モデルでは本朝は往々にして<strong>「重工業化に遅れた穏健な農業・軽工業中堅国」</strong>と誤分類される。</p>
             <table class="arch-table">
               <thead><tr><th>区分</th><th>公式指標名</th><th>計測対象 ＆ 律令2.0的な意味合い</th></tr></thead>
               <tbody>
@@ -556,11 +556,153 @@ const RitsuryoArchive = (() => {
     }
   ];
 
+  const MV_KEY = 'mor826_multiverse_v1';
+
+  function isDebugPreview() {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      return sp.get('debug') === '1' || sp.get('multiverse') === 'all';
+    } catch (e) { return false; }
+  }
+
+  function readMultiverseRaw() {
+    const empty = { taisei: { cleared: false, ritsuryo: false }, td: { cleared: false, hard: false }, cic: { cleared: false, hard: false } };
+    try {
+      const raw = localStorage.getItem(MV_KEY);
+      if (!raw) return empty;
+      const p = JSON.parse(raw);
+      return {
+        taisei: Object.assign({ cleared: false, ritsuryo: false }, p && p.taisei),
+        td: Object.assign({ cleared: false, hard: false }, p && p.td),
+        cic: Object.assign({ cleared: false, hard: false }, p && p.cic)
+      };
+    } catch (e) { return empty; }
+  }
+
+  function markTaiseiCleared(isRitsuryo) {
+    try {
+      const st = readMultiverseRaw();
+      st.taisei.cleared = true;
+      if (isRitsuryo) st.taisei.ritsuryo = true;
+      st.taisei.updatedAt = Date.now();
+      localStorage.setItem(MV_KEY, JSON.stringify(st));
+    } catch (e) {}
+  }
+
+  function getMultiverseState() {
+    const st = readMultiverseRaw();
+    // 既存の律令v2.0解放済みフラグを自動同期
+    try {
+      if (localStorage.getItem('taisei_ringi_r2_unlocked') === '1' && (!st.taisei.cleared || !st.taisei.ritsuryo)) {
+        st.taisei.cleared = true;
+        st.taisei.ritsuryo = true;
+        localStorage.setItem(MV_KEY, JSON.stringify(st));
+      }
+    } catch (e) {}
+    if (isDebugPreview()) {
+      return {
+        taisei: { cleared: true, ritsuryo: true },
+        td: { cleared: true, hard: true },
+        cic: { cleared: true, hard: true },
+        allCleared: true,
+        debug: true
+      };
+    }
+    return Object.assign({}, st, {
+      allCleared: Boolean(st.taisei.cleared && st.td.cleared && st.cic.cleared),
+      debug: false
+    });
+  }
+
+  function renderMultiverseBadgeHtml() {
+    const mv = getMultiverseState();
+    const pill = (ok, star, label, color) => {
+      const bg = ok ? (star ? 'rgba(234,179,8,0.22)' : 'rgba(56,189,248,0.16)') : 'rgba(30,41,59,0.7)';
+      const bd = ok ? (star ? '#eab308' : color) : '#475569';
+      const tx = ok ? (star ? '#fef08a' : '#e2e8f0') : '#64748b';
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid ${bd};background:${bg};color:${tx};font-size:11px;font-weight:700">${ok ? (star ? '★' : '✓') : '○'} ${label}</span>`;
+    };
+    const titleTag = mv.allCleared
+      ? `<span style="display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid #f59e0b;background:linear-gradient(90deg,rgba(180,83,9,0.45),rgba(126,34,206,0.45));color:#fef08a;font-size:11px;font-weight:700">🌌 三世界線・統治OS観測者（全踏破）</span>`
+      : '';
+    return `
+      <div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <span style="font-size:11px;color:#94a3b8;font-weight:700">🌐 三部作踏破：</span>
+        ${pill(mv.taisei.cleared, mv.taisei.ritsuryo, '1840分岐 [ERE]', '#f472b6')}
+        ${pill(mv.td.cleared, mv.td.hard, '世界線B [JPN]', '#38bdf8')}
+        ${pill(mv.cic.cleared, mv.cic.hard, '世界線C [CIC]', '#c084fc')}
+        ${titleTag}
+      </div>
+    `;
+  }
+
+  function getChapters() {
+    const mv = getMultiverseState();
+    const list = CHAPTERS.map(ch => ({ ...ch, cards: ch.cards.slice() }));
+    // 他世界線クリア済みなら、第9章（統治OS仕様書）へクロスオーバー観測メモを自動追加
+    const specCh = list.find(c => c.id === 'arch_spec');
+    if (specCh && (mv.td.cleared || mv.cic.cleared)) {
+      const notes = [];
+      if (mv.td.cleared) {
+        notes.push(`
+          <div class="arch-quote" style="font-style:normal;border-left-color:#0284c7;background:#f0f9ff;margin-top:8px;">
+            <strong>【🔗 平行世界連動解禁：奈良・図書寮 異世界観測控［世界線B：JPN］】</strong><br/>
+            『TACTICAL COMMAND (JPN)』踏破記録を検知。――もし1868年の戊辰が泥沼化しプロイセン流連邦へ移行していた場合、150年同盟の独逸と戦車のボルト規格すら合わず、中央軍閥に左遷された旧幕府系将校が国を救う皮肉な構造になるらしい。やはり律令OSの無停止改修こそが正道であった（図書寮・陰陽博士 付記）。
+          </div>
+        `);
+      }
+      if (mv.cic.cleared) {
+        notes.push(`
+          <div class="arch-quote" style="font-style:normal;border-left-color:#9333ea;background:#faf5ff;margin-top:8px;">
+            <strong>【🔗 平行世界連動解禁：江戸大学寮 比較統治学メモ［世界線C：CIC］】</strong><br/>
+            『TACTICAL COMMAND: CIC』踏破記録を検知。――もし幕府も朝廷も戸籍も焼き払い仏流急進共和制へ走っていた場合、国防大臣までB2B業務委託（不可抗力免責つき）となり、開戦初日にログアウトされる社会になっていた由。庶民院の保守派が歓喜しかねない資料ゆえ取扱注意。
+          </div>
+        `);
+      }
+      specCh.cards.push({
+        head: '🔗 平行世界クロスオーバー観測メモ（他作品クリア連動特典）',
+        body: notes.join('')
+      });
+    }
+    // 3作全踏破特典：マルチバース統合補遺（銀行・メーカー・Web 3大統治OS比較表）
+    if (mv.allCleared) {
+      list.push({
+        id: 'multiverse_bonus',
+        tab: '🌌 3世界統合補遺',
+        title: '特別付録：マルチバース統合補遺 — 3大統治OS比較マトリクス（全3作踏破特典）',
+        cards: [
+          {
+            head: '🌌 「銀行（ERE）・メーカー（JPN）・Web（CIC）」— ドメイン過剰適用という世界のバグ',
+            body: `
+              <p>1840〜1870年の分岐から生まれた3つの国家OSは、いずれも悪意あるディストピアではなく、<strong>「それぞれが本気で解決したかった課題」へ最適化した結果、単一アーキテクチャを国家の全領域へ過剰適用してしまった（ドメイン不適合）</strong>ことで固有の影を生んでいる。</p>
+              <table class="arch-table">
+                <thead><tr><th>比較軸</th><th>⛩ ERE（RitsuryoOS v2.0）</th><th>⚙ JPN（JPN-OS）</th><th>🕊 CIC（CIC-OS）</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>ITシステム類型</strong></td><td><strong>銀行の勘定系</strong>（701年製メインフレーム無停止保守）</td><td><strong>メーカーのオンプレ基幹</strong>（自社工場・縦割りERP）</td><td><strong>Web系クラウドSaaS</strong>（1868年フルスクラッチ・API）</td></tr>
+                  <tr><td><strong>認証・ID層</strong></td><td>家門階層RBAC ＆ 資格昇格トークン（電子米穀手帳）</td><td>戸籍ディレクトリ（LDAP）＆ 非公式属性ACL（出身・学閥）</td><td>e-Citizenship（3分発行の住民票トークン）</td></tr>
+                  <tr><td><strong>意思決定層</strong></td><td>二院制デバウンス稟議 ＆ バイパス割込（電子目安箱）</td><td>連邦二層ルーター ＆ ウォーターフォール承認ゲート</td><td>リアルタイム直接参政API（SNS世論直結）</td></tr>
+                  <tr><td><strong>制御層</strong></td><td>太政官アクティブ-アクティブ ＆ 禁裏Rootフェイルオーバー</td><td>立憲Rootアービタ ＆ 中央縦割りオーケストレータ</td><td>オープン・ガバナンス内閣（B2B業務委託・SLA免責）</td></tr>
+                  <tr><td><strong>言語・演算層</strong></td><td>閉域縦書き『律令網』＆ 単一GW（博多電子関所）</td><td>独自規格ランタイム（C4ISR・同盟国とボルト非互換）</td><td>二層実行環境（仏語CLI / CIC語UI）</td></tr>
+                  <tr><td><strong>決済・財政層</strong></td><td>実物米ペッグ（おこめ券）・家門法人一括課税・0%国債</td><td>円／CR台帳・近代二層課税・縦割り予算配分</td><td>二重通貨（ユーロ×Cr）・社会福祉の個人民事負債化</td></tr>
+                  <tr><td><strong>監視・評価層</strong></td><td>全国大福帳相互監視 ＆ 加点主義『徳』スコア</td><td>派閥バイアス人事スケジューラ ＆ 戦時実戦オーバーライド</td><td>国際ベンチマークAPI ＆ ゼロサム相対評価</td></tr>
+                  <tr><td><strong>小さな中央の丸投げ先</strong></td><td><strong>地元の共同体（里の雑徭・家門）</strong>へオフロード</td><td>中央縦割りを維持しつつ地方自治邦へ二層分担</td><td><strong>海外のB2B業務委託（グローバルSaaS）</strong>へオフロード</td></tr>
+                  <tr><td><strong>一族の距離感</strong></td><td>現役国軍の伯父と化学工房親方の父が同居する大家族</td><td>退役軍人の叔父が、化学メーカー中研室長の甥の愚痴を聞く</td><td>15歳で改姓・独立して以来顔を合わせていない甥を思う</td></tr>
+                </tbody>
+              </table>
+              <p class="arch-note">※『大政稟議』『TACTICAL COMMAND (JPN)』『TACTICAL COMMAND: CIC』全3作品をご踏破いただき、誠にありがとうございました！</p>
+            `
+          }
+        ]
+      });
+    }
+    return list;
+  }
+
   // 検定済・A4印刷／PDF保存用ウィンドウを開く（外部ライブラリ不要で日本語フォント完璧＆PDF保存可能）
   function openPrintablePdf() {
     const win = window.open('', '_blank', 'width=900,height=780');
     if (!win) return false;
-    const sectionsHtml = CHAPTERS.map(ch => `
+    const sectionsHtml = getChapters().map(ch => `
       <section class="chapter">
         <h2>${ch.title}</h2>
         ${ch.cards.map(c => `
@@ -668,6 +810,6 @@ const RitsuryoArchive = (() => {
     return true;
   }
 
-  return { EDITION_NOTE, CHAPTERS, openPrintablePdf };
+  return { EDITION_NOTE, CHAPTERS, getChapters, openPrintablePdf, markTaiseiCleared, getMultiverseState, renderMultiverseBadgeHtml };
 })();
 window.RitsuryoArchive = RitsuryoArchive;

@@ -555,10 +555,11 @@ const GameData = (() => {
   const REC_SUR = ['本多', '榊原', '酒井', '牧野', '土屋', '青山', '板倉', '大久保', '永井', '岩瀬', '栗本', '木村', '浅野', '山口', '竹内', '内藤'];
   const REC_GIV = ['正弘', '忠民', '政敬', '忠寛', '尚志', '忠震', '鋤雲', '喜毅', '氏祐', '直毅', '保徳', '康直', '義行', '重信', '信睦', '正誠'];
 
-  function generateThreeRecommendations(node, state) {
+  function generateThreeRecommendations(node, state, excludeIds) {
     if (!state.recSeq) state.recSeq = 1;
+    const excl = new Set(excludeIds || []);
     const isOpen = state.openState !== 'sakoku';
-    const idlePool = state.officials.filter(o => o.alive && !o.retired && !o.dismissed && !o.assigned);
+    const idlePool = state.officials.filter(o => o.alive && !o.retired && !o.dismissed && !o.assigned && !excl.has(o.id));
     const makeFresh = (sponsor, origin, school) => {
       const seq = state.recSeq++;
       const id = `rec_${seq}`;
@@ -1516,7 +1517,7 @@ const GameData = (() => {
       choiceC: { label: '🙈 放置：長崎奉行へ丸投げする（現担当者の能力・性格で自動処理！）' }
     },
     {
-      id: 'foreigner_clash', minYear: 1859, nodeId: 'roju_dom',
+      id: 'foreigner_clash', minYear: 1859, requireOpen: true, nodeId: 'roju_dom',
       title: '【突発事案】街道で過激浪士が英国商人を斬りつける事件が発生！',
       body: '大英帝国公使が激怒し、賠償金と犯人引き渡しを要求！ 国内の攘夷派は「天誅だ！」と喝采しています。',
       choiceA: { label: 'A案：直ちに賠償金120両を支払い謝罪（財政-120両 / 英国圧力-15・保守反発+14）' },
@@ -1548,7 +1549,7 @@ const GameData = (() => {
       choiceC: { label: '🙈 放置：京都所司代へ丸投げする（現担当者の能力・性格で自動処理！）' }
     },
     {
-      id: 'choshu_shimonoseki', minYear: 1861, nodeId: 'roju_dom',
+      id: 'choshu_shimonoseki', minYear: 1861, requireOpen: true, nodeId: 'roju_dom',
       title: '【長州の暴走】長州藩が下関海峡で外国商船へ無断砲撃！',
       body: '尊王攘夷に沸く長州藩が、幕府の命令を無視して英仏米蘭の商船へ砲撃を開始！ 列強艦隊が報復攻撃の構えを見せています！',
       choiceA: { label: 'A案：幕府軍を動員し長州征伐を断行する（財政-90両 / 長州密輸軍備-20・列強圧力-12・保守反発+10）' },
@@ -1556,7 +1557,7 @@ const GameData = (() => {
       choiceC: { label: '🙈 放置：海防老中へ丸投げする（現担当者の能力・性格で自動処理！）' }
     },
     {
-      id: 'satsuei_war', minYear: 1863, nodeId: 'nagasaki',
+      id: 'satsuei_war', minYear: 1863, requireOpen: true, nodeId: 'nagasaki',
       title: '【号外！ 薩英戦争勃発】英国艦隊が鹿児島湾へ砲撃、薩摩藩が猛反撃！',
       body: '生麦事件の報復で英国艦隊が鹿児島を砲撃するも、薩摩藩が近代砲台で旗艦に命中弾を浴びせ引き分けに！ 幕府としてどう介入しますか？',
       choiceA: { label: 'A案：幕府が英国へ仲介＆賠償肩代わり（財政-90両 / 薩英癒着を阻止・英圧力-12 だが「弱腰外交！」と反発+10・朝廷+8）' },
