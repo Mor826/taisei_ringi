@@ -401,6 +401,10 @@ const GameSim = (() => {
     if (!canChangeOfficialAt(targetNodeId)) return { ok: false, msg: '🔒 通常時は空席補充のみ可能です（現職交代は定期大評定で！）' };
     if (mover.assigned === targetNodeId) return { ok: false, msg: 'すでにその部署へ配属済みです' };
     if (mover.assigned === 'tairou') return { ok: false, msg: '大老自身は異動できません' };
+    const isOffCouncil = !state.councilActive;
+    if (isOffCouncil && (mover.assigned === 'gosanke_council' || mover.assigned === 'daimyo_diet')) {
+      return { ok: false, msg: '🔒 通常時は御三家合議所・大名議会の議長を引き抜けません（定期大評定で！）' };
+    }
 
     const fromNodeId = mover.assigned;
     const fromNode = fromNodeId ? getNode(fromNodeId) : null;
@@ -419,11 +423,18 @@ const GameSim = (() => {
     targetNode.graceMonths = 3;
 
     const originFit = !targetNode.requiredOrigins || targetNode.requiredOrigins.includes(mover.origin);
-    let backlashNote = '';
-    if (!originFit) {
-      state.backlash = Math.min(100, state.backlash + 4);
-      backlashNote = '（家格不適合のため保守反発 +4）';
+    let backlashAdd = 0;
+    const notes = [];
+    if (isOffCouncil) {
+      backlashAdd += 2;
+      notes.push('通常時横滑り +2');
     }
+    if (!originFit) {
+      backlashAdd += 4;
+      notes.push('家格不適合 +4');
+    }
+    if (backlashAdd > 0) state.backlash = Math.min(100, state.backlash + backlashAdd);
+    const backlashNote = backlashAdd > 0 ? `（保守反発 +${backlashAdd}：${notes.join('・')}）` : '';
     if (state.recCache) delete state.recCache[`${state.year}_${targetNodeId}`];
     state.activeRecommendations = null;
     recalcAllCapacities();
@@ -2611,30 +2622,41 @@ const GameSim = (() => {
         : (b.school === 'rangaku' ? `むっ、蘭学を旧式とは聞き捨てならんが……確かに貿易居留地からの英仏の勢いは凄まじいですな。` : `同感です！ 19世紀の帝国システムを一気に導入しましょう！`);
     } else if ((state.openState === 'unequal' || state.openState === 'equal') && r < 0.60) {
       // 開国後の4大イデオロギー掛け合い：「⚖ いくいてぃ」「🔭 近代化」「🏯 四民平等」「📜 こんすてぃとーしょん」
-      a = pick(active); b = pick(active.filter(x => x.id !== a.id));
+      a = pick(active);
+      const othersForTopic = active.filter(x => x.id !== a.id);
+      const keySchoolOthers = othersForTopic.filter(x => ['ritsuryo2', 'doitsugaku', 'futsugaku', 'eigaku'].includes(x.school));
+      b = (keySchoolOthers.length > 0 && Math.random() < 0.70) ? pick(keySchoolOthers) : pick(othersForTopic);
       const topicRoll = Math.random();
       if (topicRoll < 0.25) {
         tag = '⚖ いくいてぃ論争';
         const eqPrompts = [
-          `${b.name}殿、貿易居留地の洋書に『いくおりてぃ（平等）』『いくいてぃ（公平）』なる横文字が頻出するのだが……いったい何のことでござろうな？`,
-          `${b.name}殿、異国人は口を開けば『いくいてぃ（公平）』『いがりて（平等）』と騒ぎ立てるが、あれは我らの言う“公明正大”とどう違うのだ？`,
+          `${b.name}殿、貿易居留地の洋書に『いくおりてぃ』『いくいてぃ』なる横文字が頻出するのだが……いったい何のことでござろうな？`,
+          `${b.name}殿、異国人は口を開けば『いくいてぃ』『いがりて』と騒ぎ立てるが、あれは我らの言う“公明正大”とどう違うのだ？`,
           `${b.name}殿、西洋の『いくいてぃ』とやらは、要するに漢の末に曹操が出した『唯才令（出自も徳行も問わず才覚だけで採る）』と同じことではござらぬか？`
         ];
-        lineA = pick(eqPrompts);
+        const eqIdx = Math.floor(Math.random() * eqPrompts.length);
+        lineA = eqPrompts[eqIdx];
+        const isCao = eqIdx === 2;
         if (b.school === 'ritsuryo2') {
-          lineB = `出自を問わぬ点は曹操の『唯才令』に通じましょうが、徳なき才は国を腐らせますぞ！ 我らの『いくいてぃ』とは、出自を問わず元服と開拓で務めを果たした者を等しく公民と認め、上に立つ者ほど重い徳と切腹の責を負う「分に応じた釣合い」のことなり！`;
+          lineB = isCao
+            ? `出自を問わぬ点は曹操の『唯才令』に通じましょうが、徳なき才は国を腐らせますぞ！ 我らの『いくいてぃ』とは、出自を問わず元服と開拓で務めを果たした者を等しく公民と認め、上に立つ者ほど重い徳と切腹の責を負う「分に応じた釣合い」のことなり！`
+            : `『いくいてぃ』とは、出自を問わず元服と開拓で務めを果たした者を等しく公民と認め、上に立つ者ほど重い徳と切腹の責を負う「分に応じた釣合い」のことでしょうな！ 務めなき分け隔てなしなど不徳に過ぎませぬ！`;
         } else if (b.school === 'doitsugaku') {
-          lineB = `法と戸籍の上では皆平等に扱い、敗者も殺さず枠内へ収める――だが実際の政と軍は規律ある中央の秩序と序列で回す。それが国を割らぬための『いくいてぃ』というものでござるよ！`;
+          lineB = `法と戸籍の上では皆分け隔てなく扱い、敗者も殺さず枠内へ収める――だが実際の政と軍は規律ある中央の秩序と序列で回す。それが国を割らぬための『いくいてぃ』というものでござるよ！`;
         } else if (b.school === 'futsugaku') {
-          lineB = `仏蘭西の『いがりて』とは、家格も戸籍も資格も一切問わず、生まれた者すべてへ無条件に同じ権利と一票を配ることぞ！ 古い身分と門地を焼き払ってこそ真の平等なのだ！`;
+          lineB = `仏蘭西の『いがりて』とは、家格も戸籍も資格も一切問わず、生まれた者すべてへ無条件に同じ権利と一票を配ることぞ！ 古い身分と門地を焼き払ってこそ真の『いがりて』なのだ！`;
         } else if (b.school === 'eigaku') {
-          lineB = `英国の『いくいてぃ』とは、商いと法の土俵を誰に対しても揃えることでござる。乱世に才覚と努力で稼いだ者が勝つ――ある意味では曹操の『唯才令』に一番近いやもしれませぬな！`;
+          lineB = isCao
+            ? `英国の『いくいてぃ』とは、商いと法の土俵を誰に対しても揃えることでござる。乱世に才覚と努力で稼いだ者が勝つ――ある意味では曹操の『唯才令』に一番近いやもしれませぬな！`
+            : `英国の『いくいてぃ』とは、商いと法の土俵を誰に対しても揃えることでござる。あとは才覚と努力で稼いだ者が勝つのが筋というものよ！`;
         } else if (b.school === 'kokugaku') {
           lineB = `異国の横文字など借りずとも、帝のもと一君万民、みな等しく民草として仕えるのが古来の姿！ ……もっとも、務めを果たさぬ遊民まで甘やかす謂れはありませぬがな。`;
         } else if (b.school === 'rangaku') {
           lineB = `蘭書で調べたところ『釣合い・衡平』と訳すようですな。……ただ異国人同士でも、英吉利と仏蘭西では真逆の意味で使っているらしく、通詞も頭を抱えておりましたぞ。`;
         } else {
-          lineB = `めっそうもない！ 徳を問わぬ曹操の『唯才令』など乱世の覇道ぞ！ 家格の秩序を保ちつつ、才と徳ある者へ在任中だけ役高を補う吉宗公の『足高の制』こそ、我が国古来の最も粋な『いくいてぃ』ではござらぬか！`;
+          lineB = isCao
+            ? `めっそうもない！ 徳を問わぬ曹操の『唯才令』など乱世の覇道ぞ！ 家格の秩序を保ちつつ、才と徳ある者へ在任中だけ役高を補う吉宗公の『足高の制』こそ、我が国古来の最も粋な『いくいてぃ』ではござらぬか！`
+            : `家格の秩序を保ちつつ、才と徳ある者へ在任中だけ役高を補う吉宗公の『足高の制』こそ、我が国古来の最も粋な『いくいてぃ』ではござらぬか！`;
         }
       } else if (topicRoll < 0.50) {
         tag = '🔭 近代化とは何ぞや';
@@ -2683,22 +2705,22 @@ const GameSim = (() => {
       } else {
         tag = '📜 こんすてぃとーしょん';
         const constPrompts = [
-          `${b.name}殿、異国公使が「近代国家には『こんすてぃとーしょん（憲法）』が必須だ」と説いておったが……要するに我が国の『武家諸法度』や『御定書』とは何が違うのだ？`,
+          `${b.name}殿、異国公使が「近代国家には『こんすてぃとーしょん』が必須だ」と説いておったが……要するに我が国の『武家諸法度』や『御定書』とは何が違うのだ？`,
           `${b.name}殿、『こんすてぃとーしょん』とは「国の根本の理」だそうだが……そんなものを紙に書いて縛ったら、いざという時に将軍家や幕閣の手足が縛られはせぬか？`
         ];
         lineA = pick(constPrompts);
         if (b.school === 'ritsuryo2') {
           lineB = `何を今さら異国から教わる必要がありましょうや！ 我が国には聖徳太子の『十七条憲法』と七百一年製の『大宝律令』がすでに千年無停止で動いておりますぞ！ 古法へ省令を当てて刷新すれば、それが世界最古の『こんすてぃとーしょん』なり！`;
         } else if (b.school === 'doitsugaku') {
-          lineB = `プロイセン流の『欽定憲法』こそが答えでござる！ 民衆が勝手に作る契約書ではなく、君主が国の秩序として下賜し、皇室を最終調停の要に据えつつ宰相と参謀本部が国を守る――これなら国体も軍制も揺るぎませぬ！`;
+          lineB = `プロイセン流の『欽定の大法』こそが答えでござる！ 民衆が勝手に作る契約書ではなく、君主が国の秩序として下賜し、皇室を最終調停の要に据えつつ宰相と参謀本部が国を守る――これなら国体も軍制も揺るぎませぬ！`;
         } else if (b.school === 'futsugaku') {
-          lineB = `古臭い律令も武家諸法度も今すぐ焼き捨て、仏蘭西流の「市民の契約書」として白紙から『こんすてぃとーしょん』を書き起こすのです！ 君主の大権も特権階級もすべて廃し、民の意思で書き換えられる法こそ近代憲法ぞ！`;
+          lineB = `古臭い律令も武家諸法度も今すぐ焼き捨て、仏蘭西流の「市民の契約書」として白紙から『こんすてぃとーしょん』を書き起こすのです！ 君主の大権も特権階級もすべて廃し、民の意思で書き換えられる大法こそ近代の証ぞ！`;
         } else if (b.school === 'eigaku') {
-          lineB = `面白いことに、英吉利には一冊の成文憲法すらないそうでござるよ！ 『マグナ・カルタ』以来の古法と議会の判例を積み重ねて王権を縛り、商いと自由を守る――それが英国流の『こんすてぃとーしょん』だとか。`;
+          lineB = `面白いことに、英吉利には一冊にまとめた『こんすてぃとーしょん』すらないそうでござるよ！ 『マグナ・カルタ』以来の古法と議会の判例を積み重ねて王権を縛り、商いと自由を守るのだとか。`;
         } else if (b.school === 'kokugaku') {
           lineB = `異国のように王と民が疑い合って紙に誓約書を書くなど浅ましい話よ！ 我が国は神代より続く皇統そのものが国体であり、一片の紙切れで書き尽くせるものではござらぬ！`;
         } else if (b.school === 'rangaku') {
-          lineB = `蘭書では「国憲・根本法」と訳しますな。……要は「時の権力者が気まぐれで法を曲げぬための約束事」だそうですが、なるほど、それがないと西洋の銀行は国債を買ってくれぬらしいですぞ！`;
+          lineB = `蘭書では「国の大法・根本の掟」と訳しますな。……要は「時の権力者が気まぐれで法を曲げぬための約束事」だそうですが、なるほど、それがないと西洋の銀行は国債を買ってくれぬらしいですぞ！`;
         } else {
           lineB = `異国の紙切れで国を縛るまでもござらぬ！ 「天は上にあり、地は下にあり」という上下定分の理を守り、上に立つ者が『克己復礼』を貫けば、東照神君の諸法度のもと世はおのずから治まるのでござるよ！`;
         }

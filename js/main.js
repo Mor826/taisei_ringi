@@ -86,7 +86,10 @@
       if ($('btnDiffHard')) $('btnDiffHard').classList.toggle('active', selectedDifficulty === 'hard');
     };
     const isDebugMode = (() => {
-      try { return new URLSearchParams(window.location.search).get('debug') === '1'; } catch (e) { return false; }
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        return sp.get('debug') === '1' || sp.get('multiverse') === 'all';
+      } catch (e) { return false; }
     })();
     const isArchiveFullUnlocked = () => {
       if (isDebugMode) return true;
@@ -1474,11 +1477,12 @@
     const isEmergency = !s.councilActive && !!prev;
 
     const transferCandidates = s.officials.filter(o =>
-      o.alive && !o.retired && o.assigned && o.assigned !== nodeId && o.assigned !== 'tairou'
+      o.alive && !o.retired && o.assigned && o.assigned !== nodeId && o.assigned !== 'tairou' &&
+      (s.councilActive || (o.assigned !== 'gosanke_council' && o.assigned !== 'daimyo_diet'))
     );
     const transferHtml = transferCandidates.length ? `
       <div style="margin-top:12px;padding:10px 12px;background:#0f172a;border:1px solid #334155;border-radius:6px">
-        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px">🔀 現職官僚から横滑り異動${prev ? '（両部署の担当を入れ替え）' : '（移動元は空席になります）'}</div>
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px">🔀 現職官僚から横滑り異動${prev ? '（両部署の担当を入れ替え）' : `（移動元は空席${s.councilActive ? '' : '・通常時異動につき反発+2'}）`}</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <select id="selTransferOfficial" style="flex:1;min-width:220px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:6px 8px;font-size:12px">
             ${transferCandidates.map(o => {
@@ -1996,7 +2000,7 @@
     activeArchiveTab = cur.id;
 
     tabsEl.innerHTML = chapters.map(c => {
-      const locked = !isFull && c.id !== 'intro';
+      const locked = !isFull && c.id !== 'intro' && c.id !== 'multiverse_bonus';
       return `<button class="sub-tab ${c.id === activeArchiveTab ? 'active' : ''}" data-arch-tab="${c.id}" style="${locked ? 'opacity:0.65' : ''}">${locked ? '🔒 ' : ''}${c.tab}</button>`;
     }).join('');
     tabsEl.querySelectorAll('[data-arch-tab]').forEach(btn => {
@@ -2018,7 +2022,7 @@
         ${nextCh ? `<button class="btn-primary" data-arch-nav="${nextCh.id}" style="background:#991b1b;color:#fff">次の章へ：${nextCh.tab} ▶</button>` : '<span style="font-size:11.5px;color:#78716c">―― 最終章・了 ――</span>'}
       </div>
     `;
-    const isCurLocked = !isFull && cur.id !== 'intro';
+    const isCurLocked = !isFull && cur.id !== 'intro' && cur.id !== 'multiverse_bonus';
     const cardsHtml = isCurLocked
       ? `
         <div class="arch-card" style="text-align:center;padding:24px 16px">
