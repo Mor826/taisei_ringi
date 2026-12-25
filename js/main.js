@@ -103,18 +103,20 @@
       }
       return false;
     };
+    const isArchiveRankBonus = () => (window.RitsuryoArchive && RitsuryoArchive.isTaiseiRanked) ? RitsuryoArchive.isTaiseiRanked() : false;
     const syncArchiveUnlockBtn = () => {
       const btn = $('btnStartArchive');
       if (!btn) return;
       const full = isArchiveFullUnlocked();
       const preview = isArchivePreviewUnlocked();
+      const rankBonus = isArchiveRankBonus();
       btn.disabled = !preview;
       btn.textContent = full
         ? (isDebugMode ? '📖 21世紀・律令2.0資料集 [DEBUG]' : '📖 21世紀・律令2.0資料集')
-        : (preview ? '📖 律令2.0資料集（第0章 試し読み）' : '🔒 ？？？（クリアで第0章解放 / 真エンドで全解放）');
+        : (preview ? (rankBonus ? '📖 律令2.0資料集（第0〜1章 解放済）' : '📖 律令2.0資料集（第0章 試し読み）') : '🔒 ？？？（クリアで第0章解放 / 真エンドで全解放）');
       btn.title = full
         ? '律令v2.0隠し真エンド特典『21世紀・律令2.0日本 社会科資料集』を開く'
-        : (preview ? '第0章（イントロ）を試し読みできます（隠し真エンド到達で全章解放）' : 'エンディング到達で第0章試し読み、隠し真エンド到達で全章解放されます');
+        : (preview ? (rankBonus ? '番付登録特典により第0〜1章が閲覧できます（隠し真エンド到達で全章解放）' : '第0章（イントロ）を試し読みできます（番付登録で第1章解放／隠し真エンドで全章解放）') : 'エンディング到達で第0章試し読み、隠し真エンド到達で全章解放されます');
       if ($('multiverseStatusBar') && window.RitsuryoArchive && RitsuryoArchive.renderMultiverseBadgeHtml) {
         $('multiverseStatusBar').innerHTML = RitsuryoArchive.renderMultiverseBadgeHtml();
       }
@@ -1995,12 +1997,14 @@
         return localStorage.getItem('taisei_ringi_r2_unlocked') === '1';
       } catch (e) { return false; }
     })();
+    const hasRankBonus = (window.RitsuryoArchive && RitsuryoArchive.isTaiseiRanked) ? RitsuryoArchive.isTaiseiRanked() : false;
+    const isChapterAllowed = (cid) => isFull || cid === 'intro' || cid === 'multiverse_bonus' || (hasRankBonus && (cid === 'history' || cid === 'bear_warfare'));
     if (tabId) activeArchiveTab = tabId;
     const cur = chapters.find(c => c.id === activeArchiveTab) || chapters[0];
     activeArchiveTab = cur.id;
 
     tabsEl.innerHTML = chapters.map(c => {
-      const locked = !isFull && c.id !== 'intro' && c.id !== 'multiverse_bonus';
+      const locked = !isChapterAllowed(c.id);
       return `<button class="sub-tab ${c.id === activeArchiveTab ? 'active' : ''}" data-arch-tab="${c.id}" style="${locked ? 'opacity:0.65' : ''}">${locked ? '🔒 ' : ''}${c.tab}</button>`;
     }).join('');
     tabsEl.querySelectorAll('[data-arch-tab]').forEach(btn => {
@@ -2022,13 +2026,14 @@
         ${nextCh ? `<button class="btn-primary" data-arch-nav="${nextCh.id}" style="background:#991b1b;color:#fff">次の章へ：${nextCh.tab} ▶</button>` : '<span style="font-size:11.5px;color:#78716c">―― 最終章・了 ――</span>'}
       </div>
     `;
-    const isCurLocked = !isFull && cur.id !== 'intro' && cur.id !== 'multiverse_bonus';
+    const isCurLocked = !isChapterAllowed(cur.id);
     const cardsHtml = isCurLocked
       ? `
         <div class="arch-card" style="text-align:center;padding:24px 16px">
           <div class="arch-card-head" style="justify-content:center;color:#991b1b">🔒 この章は隠し真エンド到達で解放されます</div>
           <p style="font-size:13px;color:#44403c;line-height:1.75;margin:10px 0">
-            現在は<strong>第0章（イントロ）試し読みモード</strong>です。<br/>
+            現在は<strong>${hasRankBonus ? '第0〜1章 解放モード（番付登録特典適用中）' : '第0章（イントロ）試し読みモード'}</strong>です。<br/>
+            ${hasRankBonus ? '' : '🏆 <strong>歴代大老番付へ1回登録すると第1章（五京制＆20-21C史）が即時先行解放されます！</strong><br/>'}
             開国前に和風奇跡改革（江戸ウルトラC）を複数成し遂げ、上様の御前問答から<strong>「新律令・太政官制（RitsuryoOS v2.0）」</strong>へ到達すると、全10章＋PDF保存が完全解放されます。
           </p>
         </div>
@@ -2183,9 +2188,12 @@
           <button id="btnAarViewRanking" class="btn-secondary" style="padding:4px 10px;font-size:11.5px">📜 現在の番付を見る</button>
         </div>
         ${rankingEnabled ? `
+          <div style="font-size:11.5px;color:#fde68a;background:rgba(153,27,27,0.28);border:1px dashed #f59e0b;border-radius:5px;padding:5px 8px;margin:6px 0">
+            🎁 <strong>番付登録特典：</strong>1回登録で<strong>番付限定付録『🐻 ERE対熊戦史 ＆ 現代巻狩り教範』</strong>＆ 資料集第1章を即時解放！（低スコア・匿名大歓迎）
+          </div>
           <div id="rankingSubmitArea" class="ranking-submit-row">
-            <input id="inpRankingName" class="ranking-input" type="text" maxlength="14" placeholder="大老名を入力（14文字まで・空欄可）" value="${escapeHtml(savedName)}" ${alreadySent ? 'disabled' : ''} />
-            <button id="btnSubmitRanking" class="btn-primary" style="padding:7px 14px;font-size:12.5px" ${alreadySent ? 'disabled' : ''}>${alreadySent ? '✅ 番付へ登録済み' : '🏆 この結果を番付へ登録'}</button>
+            <input id="inpRankingName" class="ranking-input" type="text" maxlength="14" placeholder="大老名（空欄なら仮名で自動登録）" value="${escapeHtml(savedName)}" ${alreadySent ? 'disabled' : ''} />
+            <button id="btnSubmitRanking" class="btn-primary" style="padding:7px 14px;font-size:12.5px" ${alreadySent ? 'disabled' : ''}>${alreadySent ? '✅ 番付へ登録済み' : '🏆 ワンクリック番付登録'}</button>
           </div>
           <div id="rankingSubmitMsg" style="font-size:11.5px;color:#94a3b8;margin-top:6px">
             登録内容：${sc.score}点 / ${escapeHtml(polity.name)} / ${escapeHtml(sc.rank)}${topVillainShort ? ' / 戦犯:' + escapeHtml(topVillainShort) : ''}
@@ -2206,9 +2214,10 @@
       RitsuryoArchive.markTaiseiCleared(isR2TrueEnd);
     }
 
+    const rankBonusNow = (window.RitsuryoArchive && RitsuryoArchive.isTaiseiRanked) ? RitsuryoArchive.isTaiseiRanked() : false;
     const r2ArchiveBtnHtml = isR2TrueEnd
       ? `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-primary" style="background:#be185d;border-color:#f472b6">📖 隠し真エンド特典：『21世紀・律令2.0日本 社会科資料集』を読む</button></div>`
-      : `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-secondary" style="border-color:#db2777;color:#fbcfe8">📖 律令2.0資料集（第0章 試し読み）</button><div style="font-size:11px;color:#f9a8d4;margin-top:4px">※噂：開国前に「江戸ウルトラC（和風奇跡改革）」を複数成し遂げると、上様から特別な御前問答が……</div></div>`;
+      : `<div style="margin-top:8px"><button id="btnAarOpenArchive" class="btn-secondary" style="border-color:#db2777;color:#fbcfe8">${rankBonusNow ? '📖 律令2.0資料集（第0〜1章 解放済）' : '📖 律令2.0資料集（第0章 試し読み）'}</button><div style="font-size:11px;color:#f9a8d4;margin-top:4px">※噂：開国前に「江戸ウルトラC（和風奇跡改革）」を複数成し遂げると、上様から特別な御前問答が……</div></div>`;
 
     const worldlineLead = isR2TrueEnd
       ? 'あなたが守り抜いた律令OS［分岐A：ERE］の150年後は上の『社会科資料集』に記されている。もし歴史が別の道——プロイセン流の近代軍制・官僚国家［分岐B：JPN］や、幕府も朝廷も廃した急進革命の高度ポピュリズム社会［分岐C：CIC］——へ分岐していたら、150年後の現場はどうなっていたのか？'
@@ -2286,15 +2295,19 @@
     }
 
     const btnSubmitRanking = $('btnSubmitRanking');
+    let submittedRankPos = null;
     if (btnSubmitRanking && rankingEnabled) {
       btnSubmitRanking.onclick = async () => {
         const inp = $('inpRankingName');
         const msgEl = $('rankingSubmitMsg');
+        const autoNames = ['名無しの大老', '黒船監視役', '江戸城宿直', '稟議の達人', '開成所居候'];
+        const finalName = (inp && inp.value.trim()) ? inp.value.trim() : autoNames[Math.floor(Math.random() * autoNames.length)];
+        if (inp && !inp.value.trim()) inp.value = finalName;
         btnSubmitRanking.disabled = true;
         btnSubmitRanking.textContent = '⏳ 登録中...';
         const res = await GameOnline.submitScore({
           runId,
-          name: inp ? inp.value : '',
+          name: finalName,
           score: sc.score,
           rank: sc.rank,
           polity: polity.name,
@@ -2305,15 +2318,27 @@
         if (res.ok) {
           if (inp) inp.disabled = true;
           btnSubmitRanking.textContent = '✅ 番付へ登録完了！';
+          submittedRankPos = res.rankPosition || null;
+          if (window.RitsuryoArchive && RitsuryoArchive.markTaiseiRanked) RitsuryoArchive.markTaiseiRanked();
+          const aarArchBtn = $('btnAarOpenArchive');
+          if (aarArchBtn && !isR2TrueEnd) aarArchBtn.textContent = '📖 律令2.0資料集（第0〜1章 解放済！）';
           const posText = res.rankPosition
-            ? `🎉 歴代大老番付 第 ${res.rankPosition} 位${res.totalEntries ? `（全${res.totalEntries}件中）` : ''} に刻まれました！`
-            : '🎉 歴代大老番付へ登録されました！';
-          if (msgEl) { msgEl.style.color = '#34d399'; msgEl.textContent = posText; }
-          showToast(posText);
+            ? `全国 第 ${res.rankPosition} 位${res.totalEntries ? `（全${res.totalEntries}件中）` : ''}`
+            : '番付登載完了';
+          if (msgEl) {
+            msgEl.style.color = '#fef3c7';
+            msgEl.innerHTML = `
+              <div style="margin-top:6px;padding:8px 10px;background:rgba(127,29,29,0.35);border:1px solid #f59e0b;border-radius:6px;line-height:1.55">
+                <strong style="color:#fde68a">📜 【太政官 歴代大老番付 登載証】</strong> ${escapeHtml(finalName)} 殿 — <strong style="color:#4ade80">${posText}</strong><br/>
+                <span style="color:#fbcfe8">🎁 特典解放：番付限定付録<strong>『🐻 ERE対熊戦史 ＆ 現代巻狩り教範』</strong>＆ 資料集第1章が閲覧可能になりました！</span>
+              </div>
+            `;
+          }
+          showToast(`🎉 ${posText}！ 番付登録特典（資料集第1章）を解放しました！`);
           if (window.GameAudio) GameAudio.playStamp();
         } else {
           btnSubmitRanking.disabled = false;
-          btnSubmitRanking.textContent = '🏆 この結果を番付へ登録';
+          btnSubmitRanking.textContent = '🏆 ワンクリック番付登録';
           const errText = res.reason === 'rate_limit'
             ? '⚠ 短時間での連続登録はできません。少し時間を置いてお試しください。'
             : '⚠ 登録に失敗しました。通信状況をご確認のうえ再度お試しください。';

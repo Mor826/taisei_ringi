@@ -589,6 +589,23 @@ const RitsuryoArchive = (() => {
     } catch (e) {}
   }
 
+  function markTaiseiRanked() {
+    try {
+      localStorage.setItem('taisei_ringi_rank_submitted', '1');
+      const st = readMultiverseRaw();
+      st.taisei.ranked = true;
+      st.taisei.updatedAt = Date.now();
+      localStorage.setItem(MV_KEY, JSON.stringify(st));
+    } catch (e) {}
+  }
+
+  function isTaiseiRanked() {
+    try {
+      if (isDebugPreview()) return true;
+      return localStorage.getItem('taisei_ringi_rank_submitted') === '1';
+    } catch (e) { return false; }
+  }
+
   function getMultiverseState() {
     const st = readMultiverseRaw();
     // 既存の律令v2.0解放済みフラグを自動同期
@@ -662,6 +679,71 @@ const RitsuryoArchive = (() => {
       specCh.cards.push({
         head: '🔗 平行世界クロスオーバー観測メモ（他作品クリア連動特典）',
         body: notes.join('')
+      });
+    }
+    // 番付登録限定・特別付録：ERE対熊戦史 ＆ 現代巻狩り教範
+    if (isTaiseiRanked()) {
+      list.push({
+        id: 'bear_warfare',
+        tab: '🐻 対熊戦史(番付限定)',
+        title: '番付登録限定・特別付録：ERE対熊戦史 ＆ 現代巻狩り教範（郷土軍・市井軍学秘伝）',
+        cards: [
+          {
+            head: '🐻 1. なぜ21世紀のEREで「クマとの戦い」が国家レベルの安全保障なのか',
+            body: `
+              <div style="display:inline-block;border:1px solid #991b1b;color:#991b1b;background:#fef2f2;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:700;margin-bottom:8px;">🏆 歴代大老番付 登録者限定・特別付録 ／ 兵部省・郷土軍指導室 ＆ 市井軍学者連絡会 編</div>
+              <p>農本主義・山林保全・北進開拓を国是とするEREにとって、本州のツキノワグマから北海道・樺太の巨大ヒグマ（体重400kg超・時速50km）に至る獣害は、毎年必ず発生する現実の脅威である。単独猟師や少人数での不意打ち事故は<strong>「里長・郡司の管理過失（不徳）」</strong>として連座責任を問われるため、春秋の計画的な組織戦——郷土軍による数百人規模の<strong>『大規模巻狩り』</strong>が法制化されている。</p>
+              <p>なお、郷土軍への入隊は建前上「『〇〇士』の称号を持つ正規元服公民による<strong>名誉ある自発的志願</strong>」とされているが、健康な現役公民が訓練や巻狩りを欠席すれば大福帳に「地域防衛への非協力（不徳）」と記録され、翌週から近隣の『徳ハンター』たちが心配顔で押しかけてくるため、実質的には<strong>『志願（強制）』</strong>である（※繁忙・病欠時は家門内の代理出役や代納金［庸］で調整可）。また『雑徭』のため日当は出ないが、訓練や出動のたびに里で<strong>食事・菓子・飲み物（慰労の酒含む）が「振る舞い」として支給</strong>される。原資は各家門が<strong>「おこころざし（徳積み）」</strong>として差し入れた品々であり、その会計・炊き出し・振る舞いの差配は、正規公民でありながら武装枠（〇〇士）に入らぬ<strong>国司裳着（女史・才媛）や郡司髪上（家政士・内侍）</strong>が一手に担っている。名望家同士の差し入れ競争とプロの兵站捌きのおかげで質が異常に高いため、若手も結局は訓練後の一杯を楽しみに集まっている。</p>
+              <p class="arch-note">※家門のしがらみや里のツキノワグマ退治を嫌って北海道へ『開拓元服』に逃げても、行き先にはさらに巨大なヒグマが待ち構えているため、<strong>「EREで生きる限りクマからは逃げられない」</strong>のが国民的常識である。</p>
+            `
+          },
+          {
+            head: '🛡 2. 戦術教範：『対熊密集方陣（現代版テルシオ）』＆ 伝説の『上川・羆大巻狩り』',
+            body: `
+              <p style="margin-bottom:6px;">自律判断を要する<strong>散兵戦術を取れるのは武芸・馬術を修めた武士層と開拓士が基本</strong>であり、平時は本業を持つ一般民兵（農士・技術士・学士）はパニックや誤射を防ぐ<strong>「密集陣形＋号令（法螺貝・陣太鼓）による統制攻撃」</strong>を基本とする。</p>
+              <ul>
+                <li><strong>騎馬・竜騎兵隊（精鋭武士の本領）</strong>：国司元服組のうち<strong>馬術・日馬連B級以上</strong>（山野の飛越や馬上制御が可能）かつ武芸自慢の男女『武士』および開拓騎兵が実馬と騎兵銃で編成。体格差を超えて高速包囲・追い込みを担う（※近年緩和されたC級どまりは障害飛越が無理なため歩兵方陣へ配属。若手武士が学士と並んで後列にいる姿を見て、隠居の高齢者が「最近の若い者は……」と嘆くのが巻狩りの風物詩である）。</li>
+                <li><strong>第1列（大盾組・歩兵最高の花形）</strong>：強化炭素繊維＋合成漆の大盾（衝撃吸収ダンパー内蔵）で400kgの突進を真っ正面から物理的に受け止める最重要ポジション。</li>
+                <li><strong>第2列（長槍組）</strong>：第1列の大盾の隙間から炭素繊維柄の対熊長槍（十字鍔付き）を突き出し、ヒグマの接近と立ち上がりを抑止する。</li>
+                <li><strong>第3列（鉄砲組）</strong>：大口径スラッグ弾・ライフル小銃を装備し、盾と槍が食い止めた標的へ一斉射撃で確実に仕留める。</li>
+                <li><strong>指揮通信（貝太鼓組）</strong>：山間部・豪雪・電波圏外でも絶対に途切れない<strong>法螺貝・陣太鼓・馬印</strong>を主系とし、デジタル無線は補助扱い。</li>
+                <li><strong>勢子・工兵組</strong>：平時は稲作・除雪を担う農機ベースUGV・爆音器・即席木柵で退路を遮断し、方陣正面へ追い込む。</li>
+                <li><strong>第1列（大盾）の取り合い</strong>：最も危険な第1列（大盾組）ほど「最高の徳」として大福帳と墓碑に刻まれるため、編成会議では大柄で屈強な武士・開拓士・棟梁たちによる<strong>大盾枠の熾烈な取り合い</strong>が発生する。結果としてモヤシ体型の『学士』が志願しても、「吹っ飛んだら里長の管理過失（不徳）になる！」と体よく第3列の鉄砲組や貝太鼓・記録係へ回されるのが定番である。</li>
+                <li><strong>伝説戦記『上川・羆大巻狩り』</strong>：旭川・名寄の<strong>旧ロシア白軍系郡司</strong>と<strong>新参スラブ系開拓士（自称ローマ市民）</strong>が、巨大ヒグマ襲来を前に一時休戦。<strong>「小銃装備のコサック式竜騎兵による高速包囲・追い込み網 × 和式長槍・大盾テルシオ方陣」</strong>という史上初のハイブリッド陣法で犠牲者ゼロの完全討伐を達成した。年末の西京（博多）国際展示場では、市井の軍学者たちが『軍議卓』で研究した「豪雪斜面における長柄・大盾テルシオの角度最適化」同人誌が飛ぶように売れている。</li>
+              </ul>
+            `
+          },
+          {
+            head: '🚔 3. 相互ツッコミのすれ違い：「……お前は何と戦うつもりなんだ？」',
+            body: `
+              <p>EREの郷土軍は、現代他国でいう「武装消防団＋地域警察」の位置づけである。しかし大福帳の相互監視により人間の凶悪犯罪がほぼゼロであるEREでは、<strong>地域警察の最大の仮想敵が「人間」ではなく「ヒグマ・イノシシ・自然災害」</strong>となっている。そのため他国（あるいは別世界線 JPN / CIC）の警察と互いの日常パトロールを目撃すると、双方からまったく同じ言葉が漏れる。</p>
+              <div class="arch-two-col">
+                <div class="arch-box-bad">
+                  <div class="arch-box-title">🚔 他国警察（パトカー＋拳銃）から見たERE郷土軍</div>
+                  <div>「町内会の地域警察・消防団が、大盾と長槍と小銃でテルシオ方陣を組んで法螺貝を吹いている……<strong>お前はいったい何と戦うつもりなんだ……？（中世の騎馬軍団か！？）</strong>」</div>
+                </div>
+                <div class="arch-box-good">
+                  <div class="arch-box-title">🛡 ERE郷土軍から見た他国警察</div>
+                  <div>「パトカー1台に警官2人、腰に小さな拳銃1丁だけで山間部の警らに出るだと！？ 400kgのヒグマが突っ込んできたらどう止める気だ……<strong>お前はいったい何と戦うつもりなんだ……？</strong>」</div>
+                </div>
+              </div>
+              <p class="arch-note">※毎年偵察衛星で方陣訓練を捕捉し「前近代的な軍国主義民兵の動員！」と大騒ぎする欧米アナリストを尻目に、視察に招かれた米国中西部のカウボーイだけは<strong>「その炭素繊維の長槍と大盾、グリズリー対策にウチにも輸出してくれ！」</strong>と大絶賛して帰国した。</p>
+              <div class="arch-quote" style="font-style:normal;margin-top:10px;">
+                <strong>【⚖ 一般論 ＆ 海外ジェンダー批評家の観察報告】</strong><br/>
+                EREの「権利と義務の完全対称性」は性別にも例外を設けない。国司元服（武士）・省令元服（学士・技術士）・開拓元服（開拓士）で<strong>『〇〇士』の称号を得た女性には、男性と寸分違わず等しく武装枠としてクマと戦う運命</strong>が待っている（馬術を修めた国司元服の女性武士は体格差の出ない<strong>竜騎兵</strong>として山野を駆け回り、歩兵戦でも第2列の長槍組へ配属される一方、女性学士はモヤシ男性学士と並んで第3列へ配属される）。<br/>
+                これを視察した海外のジェンダー批評家・人権視察団は、<em>「裳着・髪上の役割分担を残す一方、中央省庁の女性高級官僚が休日に愛馬へ跨がり、騎兵銃を背負った竜騎兵として山野を疾駆しながらヒグマを長槍・大盾方陣へ追い込んでいる光景を、封建的抑圧と書くべきか究極のジェンダー平等と書くべきか評価不能」</em>として、最終的に<strong>『分類不能・要再調査（Unclassifiable / Bear-Related）』</strong>と結論づけた。
+              </div>
+              <div class="arch-quote" style="font-style:normal;margin-top:8px;border-left-color:#0f766e;background:#f0fdfa;">
+                <strong>【🎖 海外軍事アナリスト（防衛シンクタンク）・現場視察報告】</strong><br/>
+                <em>「当初は長槍・大盾の密集方陣を『時代錯誤の祭り』と失笑していたが、現場を見て背筋が凍った。衛星もデジタル無線も国庫予算も使わず、<strong>法螺貝と陣太鼓だけで数百人の民兵が一糸乱れず展開・斉射・築城を完了</strong>し、背後では女史・髪上衆が自前備蓄から数百人分の温食・兵站を完璧に捌いている。電子戦で通信網を焼き払っても全国の里ごとに自律稼働する数百万規模の予備戦力が『クマ退治と振る舞い酒』のついでに無償維持されているのだ。<strong>結論：いかなる大国といえど、ERE本土への陸上侵攻は絶対に推奨しない（Do Not Invade）</strong>。」</em>
+              </div>
+              <div class="arch-quote" style="font-style:normal;margin-top:8px;border-left-color:#1d4ed8;background:#eff6ff;">
+                <strong>【🏘 海外「小さな政府・コミュニティ研究団」（社会学・政治経済学）・現場視察報告】</strong><br/>
+                <em>「中央政府が極小で民間NPOもゼロなのに治安・防災が完璧な秘訣を探りに来たが、ここは自由放任の小さな政府ではない。中央が実務をエッジへ丸投げした結果、<strong>列島全土が数万個の『超濃密マイクロ政府（里と家門）』で埋め尽くされている</strong>のだ。無償の雑徭を『おこころざし（差し入れ競争）』と『徳ハンター』の相互監視で回し、西欧の病たる孤独死と財政破綻を根絶した代わりに、<strong>『匿名で放っておかれる自由』が完全に蒸発</strong>している。<strong>結論：孤独ゼロ・匿名性ゼロの超濃密ローカル自治OS（Hyper-Dense Local Autonomy）</strong>。」</em>
+              </div>
+            `
+          }
+        ]
       });
     }
     // 3作全踏破特典：マルチバース統合補遺（銀行・メーカー・Web 3大統治OS比較表）
@@ -810,6 +892,6 @@ const RitsuryoArchive = (() => {
     return true;
   }
 
-  return { EDITION_NOTE, CHAPTERS, getChapters, openPrintablePdf, markTaiseiCleared, getMultiverseState, renderMultiverseBadgeHtml };
+  return { EDITION_NOTE, CHAPTERS, getChapters, openPrintablePdf, markTaiseiCleared, markTaiseiRanked, isTaiseiRanked, getMultiverseState, renderMultiverseBadgeHtml };
 })();
 window.RitsuryoArchive = RitsuryoArchive;
