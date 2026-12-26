@@ -571,11 +571,11 @@ const RitsuryoArchive = (() => {
       const raw = localStorage.getItem(MV_KEY);
       if (!raw) return empty;
       const p = JSON.parse(raw);
-      return {
+      return Object.assign({}, p, {
         taisei: Object.assign({ cleared: false, ritsuryo: false }, p && p.taisei),
         td: Object.assign({ cleared: false, hard: false }, p && p.td),
         cic: Object.assign({ cleared: false, hard: false }, p && p.cic)
-      };
+      });
     } catch (e) { return empty; }
   }
 
