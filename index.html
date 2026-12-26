@@ -14,8 +14,8 @@
   <meta name="twitter:description" content="現代の改革案が朱子学・国学・19世紀洋学の翻訳フィルターで曲解される『木のブランコ』幕末官僚SLG。ブラウザで即プレイ可能。" />
   <meta name="twitter:image" content="https://mor826.github.io/taisei_ringi/og-image.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='10' fill='%23991b1b' stroke='%23fca5a5' stroke-width='4'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='bold' text-anchor='middle' fill='%23ffffff' font-family='serif'%3E%E7%A8%9F%3C/text%3E%3C/svg%3E" />
-  <title>大政稟議 1840–1870 — 律令制OS延命シミュレーション (Ver 2.6)</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>大政稟議 1840–1870 — 律令制OS延命シミュレーション (Ver 2.7)</title>
+  <link rel="stylesheet" href="style.css?v=20261226v27" />
 </head>
 <body>
   <!-- 上部ステータス＆時間バー -->
@@ -23,7 +23,7 @@
     <div class="brand">
       <span class="brand-seal">稟</span>
       <div>
-        <div class="brand-title">大政稟議 <span class="ver">1840–1870 v2.6</span> <span id="diffBadge" class="badge badge-bad hidden" style="margin-left:4px;font-size:10px;padding:1px 6px">🔥 激動</span></div>
+        <div class="brand-title">大政稟議 <span class="ver">1840–1870 v2.7</span> <span id="diffBadge" class="badge badge-bad hidden" style="margin-left:4px;font-size:10px;padding:1px 6px">🔥 激動</span></div>
         <div class="brand-sub">現代脳の大老 × 律令制OS（19世紀の組織図）</div>
       </div>
     </div>
@@ -40,6 +40,7 @@
         <button id="btnOpenRanking" class="btn-ctrl" title="オンライン歴代大老番付を見る">🏆 番付</button>
         <button id="btnOpenManual" class="btn-ctrl" title="30秒でわかる遊び方">📖 遊び方</button>
         <button id="btnMute" class="btn-ctrl" title="効果音・BGM ON/OFF">🔊</button>
+        <input id="volSlider" type="range" min="0" max="100" value="75" class="vol-slider" title="マスター音量調整" aria-label="マスター音量" />
       </div>
     </div>
 
@@ -105,6 +106,10 @@
 
       <!-- タブ1：組織図ビュー -->
       <div id="viewOrg" class="center-view">
+        <div id="onboardingGuide" class="onboarding-guide hidden">
+          <div id="onboardingSteps" class="onboarding-steps"></div>
+          <button id="btnDismissGuide" class="btn-mini" title="ガイドを閉じる">✕ 閉じる</button>
+        </div>
         <div class="canvas-wrap">
           <canvas id="orgCanvas"></canvas>
         </div>
@@ -163,6 +168,7 @@
       </ul>
       <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 4px;flex-wrap:wrap">
         <span style="font-size:12px;color:#cbd5e1;font-weight:700">難易度：</span>
+        <button id="btnDiffEasy" class="btn-ctrl" style="padding:5px 12px;border-color:#10b981;color:#a7f3d0">🌸 入門（ライト・暗殺緩和）</button>
         <button id="btnDiffNormal" class="btn-ctrl active" style="padding:5px 12px">🏯 通常（史実バランス）</button>
         <button id="btnDiffHard" class="btn-ctrl" style="padding:5px 12px;border-color:#dc2626;color:#fca5a5">🔥 ハード（幕末激動・薩長強化 / +800点）</button>
       </div>
@@ -329,13 +335,12 @@
   <!-- トースト通知 -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/data.js"></script>
-  <script src="js/archive.js"></script>
-  <script src="js/portraits.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/online.js"></script>
-  <script src="js/sim.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/data.js?v=20261226v27"></script>
+  <script src="js/portraits.js?v=20261226v27"></script>
+  <script src="js/audio.js?v=20261226v27"></script>
+  <script src="js/online.js?v=20261226v27"></script>
+  <script src="js/sim.js?v=20261226v27"></script>
+  <script src="js/render.js?v=20261226v27"></script>
+  <script src="js/main.js?v=20261226v27"></script>
 </body>
 </html>

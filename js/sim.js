@@ -10,6 +10,7 @@ const GameSim = (() => {
 
   function createInitialState(opts = {}) {
     const isHard = !!(opts && opts.difficulty === 'hard');
+    const isEasy = !!(opts && opts.difficulty === 'easy');
     packetSeq = 1; inboxSeq = 1; policyRunSeq = 1; chatterSeq = 1; envoySeq = 1;
 
     const nodes = GameData.INITIAL_NODES.map(n => ({
@@ -53,7 +54,8 @@ const GameSim = (() => {
 
     state = {
       version: 2,
-      difficulty: isHard ? 'hard' : 'normal',
+      difficulty: isHard ? 'hard' : (isEasy ? 'easy' : 'normal'),
+      sakuradamonThreat: 0,
       recSeq: 1,
       started: false,
       ended: false,
@@ -134,8 +136,8 @@ const GameSim = (() => {
       seqs: { inbox: 1, policyRun: 1, chatter: 1 },
 
       // 経済・治安・国力（GDPは米価と分離した純生産力！）
-      treasury: 680,
-      reportedTreasury: 760,
+      treasury: isEasy ? 880 : 680,
+      reportedTreasury: isEasy ? 960 : 760,
       nominalKoku: 2603,
       realProduction: 320,  // 商工業・近代産業の純生産力
       realGdp: 2923,        // = nominalKoku + realProduction（米価暴騰で増えない正しい実質GDP！）
@@ -3898,7 +3900,8 @@ const GameSim = (() => {
         addDualLog(`${p.name}公使館より外交書簡が到着。`, `${p.name}が日本に対する国際認識を【${lv.label}】へ引き上げた！`);
       }
       if (p.id === 'uk' || p.id === 'us' || p.id === 'ru' || (p.id === 'fr' && state.openState !== 'sakoku')) {
-        const mult = GameData.PERCEPTION_LEVELS[p.perceptionIdx].pressureMult * (state.difficulty === 'hard' ? 1.3 : 1.0);
+        const diffPressMult = state.difficulty === 'hard' ? 1.3 : (state.difficulty === 'easy' ? 0.78 : 1.0);
+        const mult = GameData.PERCEPTION_LEVELS[p.perceptionIdx].pressureMult * diffPressMult;
         const basePush = (p.id === 'uk' || p.id === 'ru') ? 0.08 : (p.id === 'us' && state.year >= 1848 ? 0.12 : 0);
         const push = ((p.military - p.parliament) * 0.014 + basePush + (domOver && state.blackShipsArrived ? 1.2 : 0)) * mult;
         const deter = (army.effectivePower * 0.0065) + (state.builtBypasses.gaikoku ? 0.4 : 0) + (p.id === 'ru' && state.ezoSurveyed ? 0.8 : 0) + (p.id === 'ru' && state.builtBypasses.hakodate ? 0.9 : 0);
@@ -3910,7 +3913,7 @@ const GameSim = (() => {
     }
 
     // ★列強圧力（60%/80%）と京都朝廷・国内攘夷パニックの連動！
-    const hardMult = state.difficulty === 'hard' ? 1.3 : 1.0;
+    const hardMult = state.difficulty === 'hard' ? 1.3 : (state.difficulty === 'easy' ? 0.75 : 1.0);
     if (maxPressure >= 80) {
       state.court.lower = Math.min(100, state.court.lower + 2.2 * hardMult);
       state.backlash = Math.min(100, state.backlash + 1.4 * hardMult);
@@ -4226,23 +4229,41 @@ const GameSim = (() => {
       }
     }
 
-    // ★桜田門外の変（暗殺＝即ゲームオーバー！ 反発85以上かつ治安<52または庶民<50で毎月確率判定＋初回警戒警報！）
-    if (state.backlash < 80 && state.triggeredPopups.sakuradamon_warn) {
+    // ★桜田門外の変（3段階警戒クッション：1/3不穏→2/3最終警告→3/3襲撃判定！ 入門は閾値・確率緩和）
+    const isEasyDiff = state.difficulty === 'easy';
+    const killBacklashMin = isEasyDiff ? 90 : 85;
+    const killSecMax = isEasyDiff ? 45 : 52;
+    const killMoodMax = isEasyDiff ? 45 : 50;
+    if (typeof state.sakuradamonThreat !== 'number') state.sakuradamonThreat = 0;
+
+    if (state.backlash < (killBacklashMin - 5) || (state.edoSecurity >= 55 && state.commonerMood >= 55)) {
+      if (state.sakuradamonThreat > 0) state.sakuradamonThreat = 0;
       state.triggeredPopups.sakuradamon_warn = false;
     }
-    if (state.backlash >= 85 && (state.edoSecurity < 52 || state.commonerMood < 50)) {
-      if (!state.triggeredPopups.sakuradamon_warn) {
+    if (state.backlash >= killBacklashMin && (state.edoSecurity < killSecMax || state.commonerMood < killMoodMax)) {
+      state.sakuradamonThreat = Math.min(3, (state.sakuradamonThreat || 0) + 1);
+      if (state.sakuradamonThreat === 1) {
         state.triggeredPopups.sakuradamon_warn = true;
         pushInbox({
           category: 'crisis', priority: 'urgent',
-          title: '【暗殺警戒！】桜田門外に不穏な浪士の影！',
-          summary: `保守反発 ${Math.round(state.backlash)}%・江戸治安 ${Math.round(state.edoSecurity)}・庶民支持 ${Math.round(state.commonerMood)}！ いつ暗殺されてもおかしくない危険水域です！`,
-          body: '直ちに保守反発を85%未満へ下げるか、江戸治安(52以上)と庶民支持(50以上)を立て直してください！',
+          title: '【暗殺警戒 1/3】桜田門外に不穏な浪士の影！',
+          summary: `保守反発 ${Math.round(state.backlash)}%・江戸治安 ${Math.round(state.edoSecurity)}・庶民支持 ${Math.round(state.commonerMood)}。危険水域に入りました！`,
+          body: 'あと2ヶ月以内に保守反発を下げるか、江戸治安・庶民支持を立て直してください（施政タブの『江戸市中取締り』や米価対策が有効です）。',
+          urgent: true
+        });
+        if (window.GameAudio) GameAudio.playAlert();
+      } else if (state.sakuradamonThreat === 2) {
+        pushInbox({
+          category: 'crisis', priority: 'urgent',
+          title: '【暗殺最終警告 2/3】過激派浪士が江戸市中へ集結！',
+          summary: `翌月も危険水域（反発${killBacklashMin}%以上＆治安/支持低迷）が続くと、いよいよ桜田門外での襲撃が発生します！`,
+          body: '直ちに「🏛 評定」で時間停止して状況を確認し、反発低下・治安回復の手を打ってください！',
           urgent: true
         });
         if (window.GameAudio) GameAudio.playAlert();
       } else {
-        const killChance = Math.min(0.65, 0.15 + Math.max(0, 55 - state.edoSecurity) * 0.012 + Math.max(0, 50 - state.commonerMood) * 0.008);
+        let killChance = Math.min(0.65, 0.15 + Math.max(0, 55 - state.edoSecurity) * 0.012 + Math.max(0, 50 - state.commonerMood) * 0.008);
+        if (isEasyDiff) killChance *= 0.5;
         if (Math.random() < killChance) {
           state.ended = true;
           state.isAssassinated = true;
